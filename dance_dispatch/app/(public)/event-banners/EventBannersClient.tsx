@@ -79,10 +79,15 @@ export default function EventBannersClient({ events }: { events: BannerEvent[] }
           return (
           <li key={event.id} className="p-3">
           <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-text">{event.title}</p>
+            <a
+              href={`/events/${event.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group min-w-0 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <p className="truncate text-sm font-semibold text-text group-hover:underline">{event.title}</p>
               <p className="truncate text-xs text-muted">{[event.startdate, event.location].filter(Boolean).join(' · ')}</p>
-            </div>
+            </a>
             <select
               value={banner ?? ''}
               disabled={savingId === event.id}

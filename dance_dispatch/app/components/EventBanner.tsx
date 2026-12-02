@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { HelpCircle, Star } from 'lucide-react';
+import { HelpCircle } from 'lucide-react';
 import { EVENT_BANNERS, type EventBannerType } from '@/lib/event-banners';
 
 const TOOLTIP_WIDTH = 256;
@@ -40,7 +40,7 @@ export function EventBanner({ banner, note }: { banner?: EventBannerType; note?:
   }, [isOpen, close]);
 
   if (!banner) return null;
-  const { label, className, defaultNote } = EVENT_BANNERS[banner];
+  const { label, className, defaultNote, icon: Icon } = EVENT_BANNERS[banner];
   const text = note?.trim() || defaultNote;
   const isTouch = () => window.matchMedia('(hover: none)').matches;
 
@@ -58,7 +58,7 @@ export function EventBanner({ banner, note }: { banner?: EventBannerType; note?:
         if (isOpen) close(); else open();
       }}
     >
-      <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+      <Icon className="h-3 w-3" aria-hidden="true" />
       <span className="underline decoration-dotted underline-offset-2">{label}</span>
       <HelpCircle className="h-3 w-3" aria-hidden="true" />
       {tooltip && (

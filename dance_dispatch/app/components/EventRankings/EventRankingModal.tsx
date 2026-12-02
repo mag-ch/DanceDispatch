@@ -40,6 +40,7 @@ type Props = {
 };
 
 const SESSION_KEY = 'event-ranking-modal-shown';
+const AUTO_CLOSE_SECONDS = 3;
 
 export function EventRankingModal({
   comparisons: initialComparisons,
@@ -54,6 +55,8 @@ export function EventRankingModal({
   const [activeTab, setActiveTab] = useState<'matchup' | 'history' | 'rankings'>('matchup');
   const [voting, setVoting] = useState(false);
   const [justVoted, setJustVoted] = useState(false);
+  const [keepOpen, setKeepOpen] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(AUTO_CLOSE_SECONDS);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [skippedPairs, setSkippedPairs] = useState<[string, string][]>([]);
@@ -85,6 +88,23 @@ export function EventRankingModal({
       sessionStorage.setItem(SESSION_KEY, 'true');
     }
   }, [autoOpen, ranking.nextMatchup]);
+
+  // Close shortly after a vote unless the user interacts with the confirmation or leaves the matchup tab.
+  useEffect(() => {
+    if (!justVoted || !isOpen || activeTab !== 'matchup' || keepOpen) return;
+    if (secondsLeft <= 0) {
+      setIsOpen(false);
+      setJustVoted(false);
+      return;
+    }
+    const timer = setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [justVoted, isOpen, activeTab, keepOpen, secondsLeft]);
+
+  useEffect(() => {
+    if (justVoted) setSecondsLeft(AUTO_CLOSE_SECONDS);
+    else setKeepOpen(false);
+  }, [justVoted]);
 
   const handleVote = useCallback(
     async (winnerId: string) => {
@@ -248,11 +268,18 @@ export function EventRankingModal({
           {activeTab === 'matchup' && (
             <div className="p-5">
               {justVoted ? (
-                <div className="text-center py-8">
+                <div
+                  className="text-center py-8"
+                  onPointerDown={() => setKeepOpen(true)}
+                  onFocus={() => setKeepOpen(true)}
+                >
                   <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-emerald-500/10 text-emerald-400 mb-4">
                     <Check className="w-7 h-7" />
                   </div>
-                  <h3 className="text-lg font-semibold mb-6 text-zinc-100">Vote recorded</h3>
+                  <h3 className="text-lg font-semibold mb-1 text-zinc-100">Vote recorded</h3>
+                  <p className="mb-5 h-4 text-xs text-zinc-500" aria-live="off">
+                    {!keepOpen && secondsLeft > 0 ? `Closing in ${secondsLeft}s` : ''}
+                  </p>
                   
                     {currentMatchup
                       ? <button

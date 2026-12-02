@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { requireAuth } from '@/lib/auth-helpers';
+import { sendPushToUser } from '@/lib/push-notifications';
 import { revalidateCatalogCache } from '@/lib/utils_supabase_server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
@@ -45,6 +46,31 @@ export async function POST(request: Request) {
     }
 
     revalidateCatalogCache();
+
+    const { data: pendingRow } = await supabase
+      .from('pending_events')
+      .select('created_by')
+      .eq('event_id', eventId)
+      .maybeSingle();
+    const submitterId = pendingRow?.created_by as string | null | undefined;
+
+    if (submitterId) {
+      const { data: eventRow } = await supabase
+        .from('Events')
+        .select('title')
+        .eq('id', eventId)
+        .maybeSingle();
+      const title = (eventRow?.title as string | undefined) || 'Your event';
+
+      await sendPushToUser(submitterId, {
+        title: 'Your event was approved!',
+        body: `${title} is now live. Tap to view it.`,
+        href: `/events/${eventId}`,
+        tag: `event-approved-${eventId}`,
+      }).catch((pushError) => {
+        console.error('Failed to send event approval push:', pushError);
+      });
+    }
 
     // Invite-code usage tracking is temporarily disabled.
     // if (createdBy && (await isAdmin(createdBy))) {

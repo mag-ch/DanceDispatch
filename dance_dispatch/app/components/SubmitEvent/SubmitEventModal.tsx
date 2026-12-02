@@ -144,7 +144,7 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
 
     useEffect(() => {
         if (!success || !submittedEventId || !hasCheckedSubscription) return;
-        if (pushSupported && !pushSubscribed) {
+        if (pushSupported && !pushSubscribed && pushPermission === 'default') {
             setShowPushPrompt(true);
             return;
         }
@@ -153,7 +153,7 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
         setSubmittedEventId(null);
         onClose();
         router.push(`/events/${submittedEventId}`);
-    }, [hasCheckedSubscription, onClose, pushSupported, pushSubscribed, router, submittedEventId, success]);
+    }, [hasCheckedSubscription, onClose, pushSupported, pushSubscribed, pushPermission, router, submittedEventId, success]);
 
     const continueToSubmittedEvent = () => {
         if (!submittedEventId) return;

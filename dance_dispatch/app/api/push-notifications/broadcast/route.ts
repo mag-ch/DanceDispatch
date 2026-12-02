@@ -170,6 +170,14 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: 'Message must be 240 characters or fewer.' }, { status: 400 });
         }
         message = customMessage || `${eventName} is now on DanceDispatch. Check it out!`;
+
+        const rawUserIds = Array.isArray(body?.userIds) ? body.userIds : [];
+        const selectedUserIds = rawUserIds
+          .map((id: unknown) => String(id ?? '').trim())
+          .filter((id: string): id is string => Boolean(id));
+        if (selectedUserIds.length > 0) {
+          recipientUserIds = Array.from(new Set(selectedUserIds));
+        }
       }
     }
 

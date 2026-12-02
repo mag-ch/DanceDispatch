@@ -254,6 +254,17 @@ export default function PushAnnouncementsClient({ events, reviews }: { events: A
                   <span className="text-right text-xs text-muted">{message.length}/240</span>
                 </label>
               </div>
+
+              <RecipientPicker
+                selectedUsers={selectedUsers}
+                userQuery={userQuery}
+                userResults={userResults}
+                searchingUsers={searchingUsers}
+                onQueryChange={setUserQuery}
+                onAddUser={addUser}
+                onRemoveUser={removeUser}
+                helperText="Leave empty to send to all subscribed users, or search usernames to target specific people."
+              />
             </>
           )}
 
@@ -278,7 +289,7 @@ export default function PushAnnouncementsClient({ events, reviews }: { events: A
                   ? `Send to RSVP recipients and ${selectedUsers.length} selected user${selectedUsers.length === 1 ? '' : 's'}?`
                   : mode === 'review-request' && selectedUsers.length > 0
                     ? `Send this review request to ${selectedUsers.length} selected user${selectedUsers.length === 1 ? '' : 's'}?`
-                    : mode === 'message' && selectedUsers.length > 0
+                    : (mode === 'message' || mode === 'new-event') && selectedUsers.length > 0
                   ? `Send this push announcement to ${selectedUsers.length} selected user${selectedUsers.length === 1 ? '' : 's'}?`
                   : mode === 'review-request' && rsvpOnly
                     ? "Send this push announcement to users who RSVP'ed to this event?"

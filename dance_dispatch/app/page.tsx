@@ -94,10 +94,10 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
             activitySections
               .filter((section) => section.items.length > 0)
               .map((section) => (
-                <div key={section.key} className="relative mt-3">
-                  <h3 className="text-sm font-bold text-text">{section.title}</h3>
-                  <div className="mt-1.5 overflow-x-auto pb-1 overflow-y-hidden">
-                    <div className="flex min-w-max snap-x snap-mandatory gap-3 pr-2 sm:gap-4">
+                <div key={section.key} className="                relative mt-2">
+                                  <h3 className="text-sm font-bold leading-tight text-text">{section.title}</h3>
+                                  <div className="mt-1 overflow-x-auto overflow-y-hidden">
+                                    <div className="flex min-w-max snap-x snap-mandatory items-start gap-3 pr-2 sm:gap-4">
                       {section.items.map((activity) => (
                         <ActivityCard key={activity.id} activity={activity} />
                       ))}
@@ -233,7 +233,7 @@ function EntityEventsCard({ activity }: { activity: RecentActivityItem }) {
   const events = activity.entityEvents ?? [];
 
   return (
-    <div className="flex h-[250px] w-[260px] shrink-0 snap-start flex-col rounded-xl border border-default bg-white p-3 shadow-sm transition hover:shadow-md dark:bg-bg/75 sm:w-[300px]">
+    <div className="flex w-[260px] shrink-0 snap-start flex-col rounded-xl border border-default bg-white p-3 shadow-sm transition hover:shadow-md dark:bg-bg/75 sm:w-[300px]">
       <Link href={activity.href} className="flex items-center gap-2">
         {activity.actorAvatar ? (
           <img src={activity.actorAvatar} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
@@ -282,7 +282,7 @@ function ActivityCard({ activity }: { activity: RecentActivityItem }) {
   const readLabel = isFollowEvent || activity.type === 'rsvp' ? 'View' : 'Read';
 
   return (
-    <div className="flex h-[250px] w-[260px] shrink-0 snap-start flex-col rounded-xl border border-default bg-white p-3 shadow-sm transition hover:shadow-md dark:bg-bg/75 sm:w-[300px]">
+    <div className="flex w-[260px] shrink-0 snap-start flex-col rounded-xl border border-default bg-white p-3 shadow-sm transition hover:shadow-md dark:bg-bg/75 sm:w-[300px]">
       <Link href={activity.href} className="flex min-h-0 flex-1 flex-col gap-2">
         <div className="flex items-center gap-2">
           {activity.actorAvatar ? (

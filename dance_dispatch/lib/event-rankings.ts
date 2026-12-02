@@ -15,7 +15,8 @@ export type EventRanking = {
 export function rankEvents(
   eventIds: string[],
   comparisons: EventPreference[],
-  focusEventIds?: string[]
+  focusEventIds?: string[],
+  skippedPairs: [string, string][] = []
 ): {
   rankings: EventRanking[];
   nextMatchup: [string, string] | null;
@@ -137,6 +138,7 @@ export function rankEvents(
   const focusProvided = focusEventIds !== undefined;
   const focus = new Set((focusEventIds ?? ids).filter((id) => edges.has(id)));
   const comparedFocusCount = [...focus].filter((id) => compareCount(id) > 0).length;
+  // Roughly half cut-off, adjust is stricter or looser is needed
   const neededFocus = focusProvided
     ? Math.min(focus.size, Math.max(2, Math.ceil(focus.size / 2)))
     : focus.size;
@@ -152,6 +154,10 @@ export function rankEvents(
     if (insertionOrder.length >= 2) break;
     if (!insertionOrder.includes(component)) insertionOrder.push(component);
   }
+  // A skipped pair counts as "no preference": the later event is placed after.
+  const skipped = new Set(skippedPairs.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]));
+  const isSkipped = (x: number, y: number) =>
+    components[x].some((a) => components[y].some((b) => skipped.has(`${a}|${b}`)));
   const sorted: number[] = [];
   let nextMatchup: [string, string] | null = null;
   for (const component of insertionOrder) {
@@ -162,7 +168,7 @@ export function rankEvents(
       const other = sorted[mid];
       if (reaches(component, other)) {
         high = mid;
-      } else if (reaches(other, component)) {
+      } else if (reaches(other, component) || isSkipped(component, other)) {
         low = mid + 1;
       } else {
         nextMatchup = [components[component][0], components[other][0]];

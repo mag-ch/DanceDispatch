@@ -56,6 +56,7 @@ export function EventRankingModal({
   const [justVoted, setJustVoted] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [skippedPairs, setSkippedPairs] = useState<[string, string][]>([]);
 
   const eventMap = useMemo(() => {
     const map = new Map<string, ModalEvent>();
@@ -70,8 +71,9 @@ export function EventRankingModal({
       eventBId: comparison.eventB.id,
       winnerId: comparison.winnerId,
     })),
-    reviewableEvents.map((event) => event.id)
-  ), [attendedEvents, comparisons, reviewableEvents]);
+    reviewableEvents.map((event) => event.id),
+    skippedPairs
+  ), [attendedEvents, comparisons, reviewableEvents, skippedPairs]);
   const currentMatchup = useMemo(() => ranking.nextMatchup
     ? [eventMap.get(ranking.nextMatchup[0])!, eventMap.get(ranking.nextMatchup[1])!] as const
     : null, [eventMap, ranking.nextMatchup]);
@@ -114,6 +116,12 @@ export function EventRankingModal({
     },
     [currentMatchup, router, voting]
   );
+
+  const handleSkip = useCallback(() => {
+    if (!currentMatchup || voting) return;
+    setError(null);
+    setSkippedPairs((prev) => [...prev, [currentMatchup[0].id, currentMatchup[1].id]]);
+  }, [currentMatchup, voting]);
 
   const handleDidntGo = useCallback(
     async (eventId: string) => {
@@ -269,9 +277,18 @@ export function EventRankingModal({
                 </div>
               ) : currentMatchup ? (
                 <div>
-                  <p className="text-center text-xs text-zinc-500 mb-4">
+                  <p className="text-center text-xs text-zinc-500">
                     Which party did you prefer?
                   </p>
+                  <div className="mt-2 mb-4 flex justify-center">
+                    <button
+                      onClick={handleSkip}
+                      disabled={voting}
+                      className="rounded-lg border border-zinc-700 px-3 py-1 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-500 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      No decision
+                    </button>
+                  </div>
                   <div className="flex items-stretch gap-3">
                     {[currentMatchup[0], currentMatchup[1]].map((event, idx) => (
                       <div key={event.id} className="flex-1 flex flex-col gap-2">

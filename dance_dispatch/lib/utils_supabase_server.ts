@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { unstable_cache, revalidateTag } from 'next/cache';
+import { isEventBannerType } from '@/lib/event-banners';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Event, EventReview, Host, HostExternalLink, ReviewActivityHighlight, ReviewReply, Venue } from '@/lib/utils';
@@ -203,7 +204,7 @@ async function fetchCatalogFromSupabase(): Promise<CatalogData> {
   const [eventsRes, venuesRes, hostsRes, eventHostsRes] = await Promise.all([
     supabase
       .from('Events')
-      .select('id,title,start,end,location,description,price,flyer_url,external_url,google_cal_id,series_id')
+      .select('id,title,start,end,location,description,price,flyer_url,external_url,google_cal_id,series_id,banner_type')
       .eq('cancelled', false)
       .order('start', { ascending: true }),
     supabase.from('Venues').select('id,name,address,type,bio,image_url,external_url').order('name'),
@@ -338,6 +339,7 @@ async function fetchCatalogFromSupabase(): Promise<CatalogData> {
       hostTypes: mappedHostIds.map((id) => hostTypeById.get(id) ?? null),
       hostGenres,
       series_id: row.series_id ? String(row.series_id) : undefined,
+      banner: isEventBannerType(row.banner_type) ? row.banner_type : undefined,
     };
   });
 
@@ -363,7 +365,7 @@ async function fetchCatalogFromSupabase(): Promise<CatalogData> {
   return { events, hosts, venues };
 }
 
-const getCachedCatalogInternal = unstable_cache(fetchCatalogFromSupabase, ['supabase-catalog-v3'], {
+const getCachedCatalogInternal = unstable_cache(fetchCatalogFromSupabase, ['supabase-catalog-v4'], {
   revalidate: 300,
   tags: ['catalog', 'events', 'hosts', 'venues'],
 });

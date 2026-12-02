@@ -214,6 +214,9 @@ export default async function ProfilePage() {
                         <Link href="/google-calendar" className="inline-flex items-center justify-center rounded border border-default px-3 py-2 text-center text-sm font-semibold text-text transition hover:border-accent">
                             Google Calendar
                         </Link>
+                        <Link href="/event-banners" className="inline-flex items-center justify-center rounded border border-default px-3 py-2 text-center text-sm font-semibold text-text transition hover:border-accent">
+                            Event banners
+                        </Link>
                     </div>
                 )}
             </div>

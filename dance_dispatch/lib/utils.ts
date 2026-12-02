@@ -1,6 +1,7 @@
 'use server';
 
 import type { HostType } from '@/lib/host-types';
+import type { EventBannerType } from '@/lib/event-banners';
 
 export interface Event {
     id: string;
@@ -21,6 +22,7 @@ export interface Event {
     // Parallel to hostIDs; null means a plain "host".
     hostTypes?: (HostType | null)[];
     series_id?: string;
+    banner?: EventBannerType;
     // Add other fields as needed based on your CSV structure
 }
 export interface Venue {

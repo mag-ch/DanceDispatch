@@ -4,6 +4,7 @@ import type { Event } from '@/lib/utils'
 import { formatDateOnly } from '@/lib/date-utils';
 import { FollowEntityButton, SaveEventButton } from './SaveEventButton';
 import CustomLink from './CustomLink';
+import { EventBanner } from './EventBanner';
 import styles from '@/app/styles/eventcard.module.css'; // changed from './eventcard.css'
 import UserBadgesInline, { BadgeChipsInline } from './UserBadgesInline';
 
@@ -179,6 +180,7 @@ export const EventCard: React.FC<EventCardProps> = async ({ event }) => {
                         <SaveEventButton eventId={event.id} />
                     </div>
                 </div>
+                <EventBanner banner={event.banner} />
                 <div className={styles.content}>
                     <h3 className={styles.titleLg}>{event.title}</h3>
                     <p className={styles.description}>
@@ -236,6 +238,8 @@ const EventCardCompactView: React.FC<{
     thumbnail: string;
     genres: string[];
 }> = ({ event, thumbnail, genres }) => (
+    <div className="overflow-hidden rounded-lg">
+    <EventBanner banner={event.banner} />
     <div className={styles.compactCard}>
         <CustomLink href={`/events/${event.id}`} className={styles.compactLink}>
             <img src={thumbnail} alt={event.title} className={styles.compactImage} />
@@ -256,6 +260,7 @@ const EventCardCompactView: React.FC<{
         <div className={styles.compactSave}>
             <SaveEventButton eventId={event.id} />
         </div>
+    </div>
     </div>
 );
 

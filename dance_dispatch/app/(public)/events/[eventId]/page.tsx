@@ -41,11 +41,12 @@ export default async function EventDetailPage({ params, searchParams, showReview
     const shouldShowReviewModal = showReviewModalFromRoute ?? showReviewModal;
     
     // Fetch all data in parallel on the server
-    const [event, eventReviews, relatedEvents, rsvpUsers] = await Promise.all([
+    const [event, eventReviews, relatedEvents, rsvpUsers, submittedBy] = await Promise.all([
         getEventByIdIncludingPending(eventId),
         getEventReviews(eventId),
         getRelatedEvents(eventId),
         getEventRsvpUsers(eventId),
+        getEventSubmitter(eventId),
     ]);
 
     if (!event) {
@@ -74,12 +75,36 @@ export default async function EventDetailPage({ params, searchParams, showReview
             eventReviews={eventReviews} 
             relatedEvents={relatedEvents} 
             venueAddress={venue ? venue.address : ''}
+            submittedBy={submittedBy}
             showReviewModal={shouldShowReviewModal}
             hostPreviousReviewsMap={hostPreviousReviewsMap}
             venuePreviousReviewsMap={venuePreviousReviewsMap}
             rsvpUsers={rsvpUsers}
         />
     );
+}
+
+async function getEventSubmitter(eventId: string): Promise<{ id: string; username: string } | null> {
+    const supabase = await createClient();
+    const { data: pending } = await supabase
+        .from('pending_events')
+        .select('created_by')
+        .eq('event_id', eventId)
+        .not('created_by', 'is', null)
+        .limit(1)
+        .maybeSingle();
+
+    const submitterId = String(pending?.created_by ?? '').trim();
+    if (!submitterId) return null;
+
+    const { data: profile } = await supabase
+        .from('profiles')
+        .select('id, username')
+        .eq('id', submitterId)
+        .maybeSingle();
+
+    const username = String(profile?.username ?? '').trim();
+    return username ? { id: submitterId, username } : null;
 }
 
 async function getEventRsvpUsers(eventId: string): Promise<EventRsvpUser[]> {

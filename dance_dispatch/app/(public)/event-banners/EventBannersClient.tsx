@@ -24,9 +24,9 @@ export default function EventBannersClient({ events }: { events: BannerEvent[] }
     const term = query.trim().toLowerCase();
     return events
       .filter((event) => !term || event.title.toLowerCase().includes(term))
-      .sort((a, b) => Number(Boolean(banners.get(b.id))) - Number(Boolean(banners.get(a.id))) || a.startdate.localeCompare(b.startdate))
+      .sort((a, b) => a.startdate.localeCompare(b.startdate))
       .slice(0, 100);
-  }, [events, banners, query]);
+  }, [events, query]);
 
   const setBanner = async (eventId: string, banner: EventBannerType | null, note: string) => {
     setSavingId(eventId);
@@ -53,7 +53,7 @@ export default function EventBannersClient({ events }: { events: BannerEvent[] }
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="text-2xl font-semibold text-text">Event banners</h1>
-      <p className="mt-1 text-sm text-muted">Highlight events with a banner on their event card. The tooltip text is optional; leave it blank to use the banner's default. Events with a banner are listed first.</p>
+      <p className="mt-1 text-sm text-muted">Highlight upcoming events with a banner on their event card, listed by date. The tooltip text is optional; leave it blank to use the banner's default.</p>
 
       <div className="mt-3 flex flex-wrap gap-3">
         {Object.entries(EVENT_BANNERS).map(([type, { label, swatchClassName }]) => (

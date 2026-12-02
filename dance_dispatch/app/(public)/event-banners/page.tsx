@@ -8,7 +8,8 @@ export default async function EventBannersPage() {
   const user = await requireAuth();
   if (user.id !== PUSH_TEST_USER_ID) redirect('/');
 
-  const events = await getEvents(false);
+  const today = new Date().toLocaleDateString('en-CA');
+  const events = (await getEvents(false)).filter((event) => event.startdate >= today);
 
   return (
     <EventBannersClient

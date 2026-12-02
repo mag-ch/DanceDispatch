@@ -18,9 +18,11 @@ export type AllTimeEventRanking = {
 
 type Props = {
   rankings: AllTimeEventRanking[];
+  provisional: boolean;
+  hasConflicts: boolean;
 };
 
-export default function AllTimeEventRankingsButton({ rankings }: Props) {
+export default function AllTimeEventRankingsButton({ rankings, provisional, hasConflicts }: Props) {
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
@@ -85,7 +87,7 @@ export default function AllTimeEventRankingsButton({ rankings }: Props) {
             </header>
 
             <div className="overflow-y-auto p-4">
-              {rankings.length === 0 ? (
+              {rankings.every((ranking) => ranking.wins + ranking.losses === 0) ? (
                 <div className="py-10 text-center">
                   <Swords className="mx-auto h-8 w-8 text-amber-500" />
                   <p className="mt-3 font-semibold">No ranked parties yet</p>
@@ -94,6 +96,14 @@ export default function AllTimeEventRankingsButton({ rankings }: Props) {
                   </p>
                 </div>
               ) : (
+                <>
+                {provisional && (
+                  <p className="mb-3 text-xs text-muted">Rankings are provisional until you finish the suggested matchups.</p>
+                )}
+                {hasConflicts && (
+                  <p className="mb-3 text-xs text-muted">Conflicting preferences share a rank.</p>
+                )}
+                <p className="mb-3 text-xs text-muted">Scores show wins minus losses; order also uses implied preferences.</p>
                 <ol className="space-y-2">
                   {rankings.map((ranking) => (
                     <li
@@ -101,7 +111,7 @@ export default function AllTimeEventRankingsButton({ rankings }: Props) {
                       className="flex items-center gap-3 rounded-xl border border-default bg-bg p-3"
                     >
                       <span className="w-7 shrink-0 text-center text-sm font-extrabold text-amber-500">
-                        {ranking.rank}
+                        {ranking.wins + ranking.losses > 0 ? ranking.rank : '–'}
                       </span>
                       <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-surface">
                         {ranking.imageUrl ? (
@@ -123,16 +133,23 @@ export default function AllTimeEventRankingsButton({ rankings }: Props) {
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="text-sm font-bold">
-                          {ranking.score > 0 ? '+' : ''}{ranking.score}
-                        </p>
-                        <p className="text-[10px] text-muted">
-                          {ranking.wins}W · {ranking.losses}L
-                        </p>
+                        {ranking.wins + ranking.losses > 0 ? (
+                          <>
+                            <p className="text-sm font-bold">
+                              {ranking.score > 0 ? '+' : ''}{ranking.score}
+                            </p>
+                            <p className="text-[10px] text-muted">
+                              {ranking.wins}W · {ranking.losses}L
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-xs text-muted">Not compared</p>
+                        )}
                       </div>
                     </li>
                   ))}
                 </ol>
+                </>
               )}
             </div>
           </section>

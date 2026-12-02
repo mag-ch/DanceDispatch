@@ -3,6 +3,7 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Swords,
   X,
@@ -14,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { saveEventComparison, updateEventComparison, markEventNotAttended } from '@/lib/saveEventComparisons';
+import { rankEvents } from '@/lib/event-rankings';
 
 export type ModalEvent = {
   id: string;
@@ -30,58 +32,30 @@ export type ModalComparison = {
   winnerId: string;
 };
 
-export type ModalRanking = {
-  eventId: string;
-  rank: number;
-  score: number;
-};
-
 type Props = {
-  initialMatchup: [ModalEvent, ModalEvent] | null;
-  remainingPairs: [ModalEvent, ModalEvent][];
   comparisons: ModalComparison[];
-  rankings: ModalRanking[];
   reviewableEvents: ModalEvent[];
   attendedEvents: ModalEvent[];
+  autoOpen?: boolean;
 };
 
 const SESSION_KEY = 'event-ranking-modal-shown';
 
 export function EventRankingModal({
-  initialMatchup,
-  remainingPairs: initialRemaining,
   comparisons: initialComparisons,
-  attendedEvents,
+  attendedEvents: initialAttendedEvents,
   reviewableEvents,
+  autoOpen = true,
 }: Props) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [currentMatchup, setCurrentMatchup] = useState(initialMatchup);
-  const [remaining, setRemaining] = useState(initialRemaining);
+  const [attendedEvents, setAttendedEvents] = useState(initialAttendedEvents);
   const [comparisons, setComparisons] = useState(initialComparisons);
   const [activeTab, setActiveTab] = useState<'matchup' | 'history' | 'rankings'>('matchup');
   const [voting, setVoting] = useState(false);
   const [justVoted, setJustVoted] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-
-  // Auto-open on first view of each new session
-  useEffect(() => {
-    const alreadyShown = sessionStorage.getItem(SESSION_KEY);
-    if (!alreadyShown && initialMatchup) {
-      setIsOpen(true);
-      sessionStorage.setItem(SESSION_KEY, 'true');
-    }
-  }, [initialMatchup]);
-
-  // Auto-close after vote recorded
-  useEffect(() => {
-    if (justVoted) {
-      sessionStorage.setItem(SESSION_KEY, 'true');
-      const timer = setTimeout(() => {
-        setIsOpen(false);
-      }, 1200);
-      return () => clearTimeout(timer);
-    }
-  }, [justVoted]);
+  const [error, setError] = useState<string | null>(null);
 
   const eventMap = useMemo(() => {
     const map = new Map<string, ModalEvent>();
@@ -89,111 +63,115 @@ export function EventRankingModal({
     return map;
   }, [attendedEvents]);
 
-  const localRankings = useMemo(() => {
-    const scores = new Map<string, number>();
-    comparisons.forEach((c) => {
-      const loserId = c.winnerId === c.eventA.id ? c.eventB.id : c.eventA.id;
-      scores.set(c.winnerId, (scores.get(c.winnerId) || 0) + 1);
-      scores.set(loserId, (scores.get(loserId) || 0) - 1);
-    });
-    return [...scores.entries()]
-      .map(([eventId, score]) => ({
-        eventId,
-        score,
-        event: eventMap.get(eventId)!,
-        rank: 0,
-      }))
-      .sort((a, b) => b.score - a.score)
-      .map((r, idx) => ({ ...r, rank: idx + 1 }));
-  }, [comparisons, eventMap]);
+  const ranking = useMemo(() => rankEvents(
+    attendedEvents.map((event) => event.id),
+    comparisons.map((comparison) => ({
+      eventAId: comparison.eventA.id,
+      eventBId: comparison.eventB.id,
+      winnerId: comparison.winnerId,
+    })),
+    reviewableEvents.map((event) => event.id)
+  ), [attendedEvents, comparisons, reviewableEvents]);
+  const currentMatchup = useMemo(() => ranking.nextMatchup
+    ? [eventMap.get(ranking.nextMatchup[0])!, eventMap.get(ranking.nextMatchup[1])!] as const
+    : null, [eventMap, ranking.nextMatchup]);
+
+  useEffect(() => {
+    const alreadyShown = sessionStorage.getItem(SESSION_KEY);
+    if (autoOpen && !alreadyShown && ranking.nextMatchup) {
+      setIsOpen(true);
+      sessionStorage.setItem(SESSION_KEY, 'true');
+    }
+  }, [autoOpen, ranking.nextMatchup]);
 
   const handleVote = useCallback(
     async (winnerId: string) => {
       if (!currentMatchup || voting) return;
       setVoting(true);
+      setError(null);
 
       const [eventA, eventB] = currentMatchup;
-      const result = await saveEventComparison(eventA.id, eventB.id, winnerId);
-
-      if (result.success) {
-        setIsOpen(false);
-
-        setComparisons((prev) => [
-          ...prev,
-          {
-            id: result.comparisonId ?? `temp-${Date.now()}`,
-            eventA,
-            eventB,
-            winnerId,
-          },
-        ]);
-        setRemaining((prev) =>
-          prev.filter(
-            (pair) =>
-              !(
-                (pair[0].id === eventA.id && pair[1].id === eventB.id) ||
-                (pair[0].id === eventB.id && pair[1].id === eventA.id)
-              )
-          )
-        );
-        setCurrentMatchup(null);
+      try {
+        const result = await saveEventComparison(eventA.id, eventB.id, winnerId);
+        if (!result.success) {
+          setError(result.error || 'Unable to save your vote. Please try again.');
+          return;
+        }
+        setComparisons((prev) => [...prev, {
+          id: result.comparisonId ?? `temp-${Date.now()}`,
+          eventA,
+          eventB,
+          winnerId,
+        }]);
         setJustVoted(true);
+        sessionStorage.setItem(SESSION_KEY, 'true');
+        router.refresh();
+      } catch {
+        setError('Unable to save your vote. Please try again.');
+      } finally {
+        setVoting(false);
       }
-
-      setVoting(false);
     },
-    [currentMatchup, voting]
+    [currentMatchup, router, voting]
   );
 
   const handleDidntGo = useCallback(
     async (eventId: string) => {
       if (voting) return;
       setVoting(true);
-      const result = await markEventNotAttended(eventId);
-      if (result.success) {
-        const nextRemaining = remaining.filter(
-          (pair) => pair[0].id !== eventId && pair[1].id !== eventId
-        );
-        setRemaining(nextRemaining);
+      setError(null);
+      try {
+        const result = await markEventNotAttended(eventId);
+        if (!result.success) {
+          setError(result.error || 'Unable to update attendance. Please try again.');
+          return;
+        }
+        setAttendedEvents((prev) => prev.filter((event) => event.id !== eventId));
         setComparisons((prev) =>
           prev.filter((c) => c.eventA.id !== eventId && c.eventB.id !== eventId)
         );
-        setCurrentMatchup(
-          nextRemaining.length > 0
-            ? nextRemaining[Math.floor(Math.random() * nextRemaining.length)]
-            : null
-        );
+        setJustVoted(false);
+        router.refresh();
+      } catch {
+        setError('Unable to update attendance. Please try again.');
+      } finally {
+        setVoting(false);
       }
-      setVoting(false);
     },
-    [remaining, voting]
+    [router, voting]
   );
 
   const handleNextMatchup = useCallback(() => {
-    if (remaining.length === 0) return;
-    const next = remaining[Math.floor(Math.random() * remaining.length)];
-    setCurrentMatchup(next);
     setJustVoted(false);
-  }, [remaining]);
+  }, []);
 
   const handleUpdateComparison = useCallback(
     async (comp: ModalComparison, newWinnerId: string) => {
       if (comp.id.startsWith('temp-')) return;
       setUpdatingId(comp.id);
-      const result = await updateEventComparison(
-        comp.id,
-        newWinnerId,
-        comp.eventA.id,
-        comp.eventB.id
-      );
-      if (result.success) {
+      setError(null);
+      try {
+        const result = await updateEventComparison(
+          comp.id,
+          newWinnerId,
+          comp.eventA.id,
+          comp.eventB.id
+        );
+        if (!result.success) {
+          setError(result.error || 'Unable to update your vote. Please try again.');
+          return;
+        }
         setComparisons((prev) =>
           prev.map((c) => (c.id === comp.id ? { ...c, winnerId: newWinnerId } : c))
         );
+        router.refresh();
+      } catch {
+        setError('Unable to update your vote. Please try again.');
+      } finally {
+        setUpdatingId(null);
       }
-      setUpdatingId(null);
     },
-    []
+    [router]
   );
 
   const handleManualClose = useCallback(() => {
@@ -209,11 +187,6 @@ export function EventRankingModal({
       >
         <Swords className="h-4 w-4 transition-transform group-hover:rotate-[-12deg]" />
         <span>Event Match Ups</span>
-        {remaining.length > 0 && (
-          <span className="ml-0.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums">
-            {remaining.length}
-          </span>
-        )}
       </button>
     );
   }
@@ -263,16 +236,17 @@ export function EventRankingModal({
 
         {/* Content */}
         <div className="overflow-y-auto flex-1">
+          {error && <p role="alert" className="mx-5 mt-4 rounded-lg bg-red-950/60 p-3 text-sm text-red-200">{error}</p>}
           {activeTab === 'matchup' && (
             <div className="p-5">
-              {justVoted && currentMatchup === null ? (
+              {justVoted ? (
                 <div className="text-center py-8">
                   <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-emerald-500/10 text-emerald-400 mb-4">
                     <Check className="w-7 h-7" />
                   </div>
                   <h3 className="text-lg font-semibold mb-6 text-zinc-100">Vote recorded</h3>
                   
-                    {remaining.length > 0
+                    {currentMatchup
                       ? <button
                       onClick={handleNextMatchup}
                       className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-sm font-semibold transition-colors"
@@ -282,7 +256,7 @@ export function EventRankingModal({
                     </button>
                       :
                       <div>
-                      <p>That's all for this week!</p>
+                      <p>All caught up on matchups!</p>
                       <Link
             href="/search?includePast=true"
             className="w-full sm:w-auto text-center rounded-lg bg-purple-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-purple-500 transition-colors shadow-lg shadow-purple-900/20"
@@ -296,7 +270,7 @@ export function EventRankingModal({
               ) : currentMatchup ? (
                 <div>
                   <p className="text-center text-xs text-zinc-500 mb-4">
-                    {remaining.length} remaining this week
+                    Which party did you prefer?
                   </p>
                   <div className="flex items-stretch gap-3">
                     {[currentMatchup[0], currentMatchup[1]].map((event, idx) => (
@@ -328,7 +302,7 @@ export function EventRankingModal({
                             {event.title}
                           </p>
                           <p className="mt-0.5 text-xs text-zinc-500 truncate">
-                            {event.subtitle}
+                            {event.subtitle} · {event.date}
                           </p>
                         </div>
                         <div className="absolute top-2 left-2">
@@ -360,8 +334,8 @@ export function EventRankingModal({
                   </div>
                   <h3 className="text-lg font-semibold text-zinc-100">All caught up</h3>
                   <p className="mt-1 text-sm text-zinc-400 max-w-xs mx-auto">
-                    You've ranked all your events this week. Come back next week for fresh
-                    matchups.
+                    Your all-time parties are ranked based on your matchups. Add more past
+                    events to unlock new comparisons.
                   </p>
 
                   {reviewableEvents.length > 0 && (
@@ -411,7 +385,7 @@ export function EventRankingModal({
             <div className="p-5 space-y-3">
               {comparisons.length === 0 ? (
                 <p className="text-center text-sm text-zinc-500 py-8">
-                  No matchups yet this week.
+                  No matchups yet.
                 </p>
               ) : (
                 <>
@@ -499,13 +473,20 @@ export function EventRankingModal({
 
           {activeTab === 'rankings' && (
             <div className="p-5">
-              {localRankings.length === 0 ? (
+              {comparisons.length === 0 ? (
                 <p className="text-center text-sm text-zinc-500 py-8">
                   Complete some matchups to see your rankings.
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {localRankings.map((r, idx) => (
+                  {ranking.nextMatchup && (
+                    <p className="text-xs text-zinc-400">Rankings are provisional until you finish the suggested matchups.</p>
+                  )}
+                  {ranking.hasConflicts && (
+                    <p className="text-xs text-zinc-400">Conflicting preferences share a rank.</p>
+                  )}
+                  <p className="text-xs text-zinc-400">Scores show wins minus losses; order also uses implied preferences.</p>
+                  {ranking.rankings.map((r, idx) => (
                     <div
                       key={r.eventId}
                       className={`flex items-center gap-3 px-3 py-2.5 rounded-lg ${
@@ -523,14 +504,14 @@ export function EventRankingModal({
                           ${idx > 2 ? 'bg-zinc-800 text-zinc-500' : ''}
                         `}
                       >
-                        {idx === 0 ? <Sparkles className="w-3 h-3" /> : idx + 1}
+                        {r.wins + r.losses === 0 ? '–' : idx === 0 && r.rank === 1 ? <Sparkles className="w-3 h-3" /> : r.rank}
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-zinc-200 truncate">
-                          {r.event.title}
+                          {eventMap.get(r.eventId)?.title}
                         </p>
                         <p className="text-xs text-zinc-500 truncate">
-                          {r.event.subtitle}
+                          {r.wins + r.losses === 0 ? 'Not compared' : eventMap.get(r.eventId)?.subtitle}
                         </p>
                       </div>
                       <span
@@ -538,7 +519,7 @@ export function EventRankingModal({
                           r.score > 0 ? 'text-emerald-400' : r.score < 0 ? 'text-red-400' : 'text-zinc-500'
                         }`}
                       >
-                        {r.score > 0 ? `+${r.score}` : r.score}
+                        {r.wins + r.losses === 0 ? '' : r.score > 0 ? `+${r.score}` : r.score}
                       </span>
                     </div>
                   ))}

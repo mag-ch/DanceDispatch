@@ -15,42 +15,13 @@ import MakePartyPlanButton from './MakePartyPlanButton';
 import BlockedUsers from './BlockedUsers';
 import ProfileEditor from './ProfileEditor';
 import AllTimeEventRankingsButton, { type AllTimeEventRanking } from './AllTimeEventRankingsButton';
-import { createClient } from '@/lib/supabase/server';
+import { EventRankingModal, type ModalComparison, type ModalEvent } from '@/app/components/EventRankings/EventRankingModal';
+import { getAllEventComparisons } from '@/lib/event-comparisons-server';
+import { rankEvents } from '@/lib/event-rankings';
 // import AdminInviteCodePanel from './AdminInviteCodePanel';
 
 
 import { PUSH_TEST_USER_ID } from '@/lib/push-notification-constants';
-
-type EventComparisonRow = {
-    event_a_id: number;
-    event_b_id: number;
-    winner_is_a: boolean;
-};
-
-async function getAllEventComparisons(userId: string): Promise<EventComparisonRow[]> {
-    const supabase = await createClient();
-    const pageSize = 1000;
-    const comparisons: EventComparisonRow[] = [];
-
-    for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabase
-            .from('event_comparisons')
-            .select('event_a_id, event_b_id, winner_is_a')
-            .eq('user_id', userId)
-            .order('id', { ascending: true })
-            .range(from, from + pageSize - 1);
-
-        if (error) {
-            throw new Error(`Failed to load all-time event rankings: ${error.message}`);
-        }
-
-        const page = data ?? [];
-        comparisons.push(...page);
-        if (page.length < pageSize) break;
-    }
-
-    return comparisons;
-}
 
 export default async function ProfilePage() {
     const user = await requireAuth();
@@ -120,40 +91,35 @@ export default async function ProfilePage() {
         return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
     });
 
-    const pastEventsById = new Map(pastEvents.map((event) => [String(event.id), event]));
-    const eventRankingStats = new Map<string, { event: Event; wins: number; losses: number }>();
-    for (const comparison of eventComparisons) {
-        const winnerId = String(comparison.winner_is_a ? comparison.event_a_id : comparison.event_b_id);
-        const loserId = String(comparison.winner_is_a ? comparison.event_b_id : comparison.event_a_id);
-        const winner = pastEventsById.get(winnerId);
-        const loser = pastEventsById.get(loserId);
-
-        if (winner) {
-            const stats = eventRankingStats.get(winnerId) ?? { event: winner, wins: 0, losses: 0 };
-            stats.wins += 1;
-            eventRankingStats.set(winnerId, stats);
-        }
-        if (loser) {
-            const stats = eventRankingStats.get(loserId) ?? { event: loser, wins: 0, losses: 0 };
-            stats.losses += 1;
-            eventRankingStats.set(loserId, stats);
-        }
-    }
-
-    const allTimeEventRankings: AllTimeEventRanking[] = [...eventRankingStats.values()]
-        .map(({ event, wins, losses }) => ({
-            eventId: String(event.id),
-            title: event.title,
-            subtitle: event.location || 'Unknown Venue',
-            date: event.startdate,
-            imageUrl: event.imageurl || undefined,
-            wins,
-            losses,
-            score: wins - losses,
-            rank: 0,
-        }))
-        .sort((a, b) => b.score - a.score || b.wins - a.wins || a.title.localeCompare(b.title))
-        .map((ranking, index) => ({ ...ranking, rank: index + 1 }));
+    const modalEvents: ModalEvent[] = pastEvents.map((event) => ({
+        id: String(event.id),
+        title: event.title,
+        subtitle: event.location || 'Unknown Venue',
+        date: event.startdate,
+        imageUrl: event.imageurl || undefined,
+    }));
+    const modalEventsById = new Map(modalEvents.map((event) => [event.id, event]));
+    const modalComparisons: ModalComparison[] = eventComparisons.flatMap((comparison) => {
+        const eventA = modalEventsById.get(comparison.eventAId);
+        const eventB = modalEventsById.get(comparison.eventBId);
+        return eventA && eventB ? [{ id: comparison.id, eventA, eventB, winnerId: comparison.winnerId }] : [];
+    });
+    const eventRanking = rankEvents(modalEvents.map((event) => event.id), eventComparisons);
+    const allTimeEventRankings: AllTimeEventRanking[] = eventRanking.rankings
+        .map(({ eventId, wins, losses, score, rank }) => {
+            const event = modalEventsById.get(eventId)!;
+            return {
+                eventId,
+                title: event.title,
+                subtitle: event.subtitle,
+                date: event.date,
+                imageUrl: event.imageUrl,
+                wins,
+                losses,
+                score,
+                rank,
+            };
+        });
 
     // Pre-render item lists so they can be handed to client components as children
     const followedUserItems = (showActions: boolean) => followedUsers.map((follow: any) => (
@@ -400,7 +366,21 @@ export default async function ProfilePage() {
             <section className="mb-8">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-2xl font-semibold text-text">Past Events ({pastEvents.length})</h2>
-                    <AllTimeEventRankingsButton rankings={allTimeEventRankings} />
+                    <div className="flex flex-wrap gap-2">
+                        {modalEvents.length >= 2 && (
+                            <EventRankingModal
+                                comparisons={modalComparisons}
+                                attendedEvents={modalEvents}
+                                reviewableEvents={[]}
+                                autoOpen={false}
+                            />
+                        )}
+                        <AllTimeEventRankingsButton
+                            rankings={allTimeEventRankings}
+                            provisional={eventRanking.nextMatchup !== null}
+                            hasConflicts={eventRanking.hasConflicts}
+                        />
+                    </div>
                 </div>
                 <ExpandableList
                     items={pastEventItems}

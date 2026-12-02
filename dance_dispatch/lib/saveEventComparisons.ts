@@ -53,6 +53,7 @@ export async function saveEventComparison(
   }
 
   revalidatePath('/');
+  revalidatePath('/profile');
   return { success: true, comparisonId: inserted?.id };
 }
 
@@ -83,6 +84,7 @@ export async function markEventNotAttended(
   if (compError) return { success: false, error: compError.message };
 
   revalidatePath('/');
+  revalidatePath('/profile');
   return { success: true };
 }
 
@@ -114,5 +116,6 @@ export async function updateEventComparison(
   }
 
   revalidatePath('/');
+  revalidatePath('/profile');
   return { success: true };
 }

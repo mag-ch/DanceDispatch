@@ -12,12 +12,13 @@ export default async function EventBannersPage() {
 
   return (
     <EventBannersClient
-      events={events.map(({ id, title, startdate, location, banner }) => ({
+      events={events.map(({ id, title, startdate, location, banner, bannerNote }) => ({
         id,
         title,
         startdate,
         location: location ?? '',
         banner: banner ?? null,
+        note: bannerNote ?? '',
       }))}
     />
   );

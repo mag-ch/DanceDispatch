@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireAuth } from '@/lib/auth-helpers';
-import { isEventBannerType } from '@/lib/event-banners';
+import { isEventBannerType, MAX_BANNER_NOTE_LENGTH } from '@/lib/event-banners';
 import { PUSH_TEST_USER_ID } from '@/lib/push-notification-constants';
 import { revalidateCatalogCache } from '@/lib/utils_supabase_server';
 
@@ -15,9 +15,11 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const eventId = Number(body?.eventId);
     const banner = body?.banner ?? null;
-    if (!Number.isInteger(eventId) || (banner !== null && !isEventBannerType(banner))) {
-      return NextResponse.json({ error: 'Invalid event or banner type.' }, { status: 400 });
+    const rawNote = typeof body?.note === 'string' ? body.note.trim() : '';
+    if (!Number.isInteger(eventId) || (banner !== null && !isEventBannerType(banner)) || rawNote.length > MAX_BANNER_NOTE_LENGTH) {
+      return NextResponse.json({ error: 'Invalid event, banner type or note.' }, { status: 400 });
     }
+    const note = banner && rawNote ? rawNote : null;
 
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -28,7 +30,7 @@ export async function POST(request: Request) {
     const supabase = createClient(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { error } = await supabase.from('Events').update({ banner_type: banner }).eq('id', eventId);
+    const { error } = await supabase.from('Events').update({ banner_type: banner, banner_note: note }).eq('id', eventId);
     if (error) {
       return NextResponse.json({ error: error.message || 'Failed to update banner.' }, { status: 500 });
     }

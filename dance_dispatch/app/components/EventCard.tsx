@@ -180,7 +180,7 @@ export const EventCard: React.FC<EventCardProps> = async ({ event }) => {
                         <SaveEventButton eventId={event.id} />
                     </div>
                 </div>
-                <EventBanner banner={event.banner} />
+                <EventBanner banner={event.banner} note={event.bannerNote} />
                 <div className={styles.content}>
                     <h3 className={styles.titleLg}>{event.title}</h3>
                     <p className={styles.description}>
@@ -239,7 +239,7 @@ const EventCardCompactView: React.FC<{
     genres: string[];
 }> = ({ event, thumbnail, genres }) => (
     <div className="overflow-hidden rounded-lg">
-    <EventBanner banner={event.banner} />
+    <EventBanner banner={event.banner} note={event.bannerNote} />
     <div className={styles.compactCard}>
         <CustomLink href={`/events/${event.id}`} className={styles.compactLink}>
             <img src={thumbnail} alt={event.title} className={styles.compactImage} />

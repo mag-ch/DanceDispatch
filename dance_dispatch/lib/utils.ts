@@ -23,6 +23,7 @@ export interface Event {
     hostTypes?: (HostType | null)[];
     series_id?: string;
     banner?: EventBannerType;
+    bannerNote?: string;
     // Add other fields as needed based on your CSV structure
 }
 export interface Venue {

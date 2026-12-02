@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { EVENT_BANNERS, type EventBannerType } from '@/lib/event-banners';
+import { EVENT_BANNERS, MAX_BANNER_NOTE_LENGTH, type EventBannerType } from '@/lib/event-banners';
 
 type BannerEvent = {
   id: string;
@@ -9,10 +9,13 @@ type BannerEvent = {
   startdate: string;
   location: string;
   banner: EventBannerType | null;
+  note: string;
 };
 
 export default function EventBannersClient({ events }: { events: BannerEvent[] }) {
   const [banners, setBanners] = useState(() => new Map(events.map((event) => [event.id, event.banner])));
+  const [notes, setNotes] = useState(() => new Map(events.map((event) => [event.id, event.note])));
+  const [savedNotes, setSavedNotes] = useState(() => new Map(events.map((event) => [event.id, event.note])));
   const [query, setQuery] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,18 +28,21 @@ export default function EventBannersClient({ events }: { events: BannerEvent[] }
       .slice(0, 100);
   }, [events, banners, query]);
 
-  const setBanner = async (eventId: string, banner: EventBannerType | null) => {
+  const setBanner = async (eventId: string, banner: EventBannerType | null, note: string) => {
     setSavingId(eventId);
     setError(null);
     try {
       const response = await fetch('/api/event-banners', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventId, banner }),
+        body: JSON.stringify({ eventId, banner, note }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error || 'Failed to update banner.');
+      const savedNote = banner ? note.trim() : '';
       setBanners((prev) => new Map(prev).set(eventId, banner));
+      setNotes((prev) => new Map(prev).set(eventId, savedNote));
+      setSavedNotes((prev) => new Map(prev).set(eventId, savedNote));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update banner.');
     } finally {
@@ -47,7 +53,7 @@ export default function EventBannersClient({ events }: { events: BannerEvent[] }
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="text-2xl font-semibold text-text">Event banners</h1>
-      <p className="mt-1 text-sm text-muted">Highlight events with a banner on their event card. Events with a banner are listed first.</p>
+      <p className="mt-1 text-sm text-muted">Highlight events with a banner on their event card. The tooltip text is optional; leave it blank to use the banner's default. Events with a banner are listed first.</p>
 
       <div className="mt-3 flex flex-wrap gap-3">
         {Object.entries(EVENT_BANNERS).map(([type, { label, swatchClassName }]) => (
@@ -68,16 +74,19 @@ export default function EventBannersClient({ events }: { events: BannerEvent[] }
       {error && <p className="mt-3 text-sm text-red-600" role="alert">{error}</p>}
 
       <ul className="mt-4 divide-y divide-default rounded-xl border border-default bg-surface">
-        {visibleEvents.map((event) => (
-          <li key={event.id} className="flex items-center justify-between gap-3 p-3">
+        {visibleEvents.map((event) => {
+          const banner = banners.get(event.id) ?? null;
+          return (
+          <li key={event.id} className="p-3">
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-text">{event.title}</p>
               <p className="truncate text-xs text-muted">{[event.startdate, event.location].filter(Boolean).join(' · ')}</p>
             </div>
             <select
-              value={banners.get(event.id) ?? ''}
+              value={banner ?? ''}
               disabled={savingId === event.id}
-              onChange={(change) => setBanner(event.id, (change.target.value || null) as EventBannerType | null)}
+              onChange={(change) => setBanner(event.id, (change.target.value || null) as EventBannerType | null, notes.get(event.id) ?? '')}
               className="shrink-0 rounded border border-default bg-surface px-2 py-1 text-sm text-text disabled:opacity-60"
               aria-label={`Banner for ${event.title}`}
             >
@@ -86,8 +95,26 @@ export default function EventBannersClient({ events }: { events: BannerEvent[] }
                 <option key={type} value={type}>{label}</option>
               ))}
             </select>
+          </div>
+          {banner && (
+            <input
+              type="text"
+              value={notes.get(event.id) ?? ''}
+              maxLength={MAX_BANNER_NOTE_LENGTH}
+              disabled={savingId === event.id}
+              onChange={(change) => setNotes((prev) => new Map(prev).set(event.id, change.target.value))}
+              onBlur={() => {
+                const draft = (notes.get(event.id) ?? '').trim();
+                if (draft !== (savedNotes.get(event.id) ?? '')) void setBanner(event.id, banner, draft);
+              }}
+              placeholder={EVENT_BANNERS[banner].defaultNote}
+              aria-label={`Tooltip text for ${event.title}`}
+              className="mt-2 w-full rounded border border-default bg-surface px-2 py-1 text-xs text-text"
+            />
+          )}
           </li>
-        ))}
+          );
+        })}
         {visibleEvents.length === 0 && <li className="p-3 text-sm text-muted">No matching events.</li>}
       </ul>
     </main>

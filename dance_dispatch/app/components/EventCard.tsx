@@ -5,6 +5,7 @@ import { formatDateOnly } from '@/lib/date-utils';
 import { FollowEntityButton, SaveEventButton } from './SaveEventButton';
 import CustomLink from './CustomLink';
 import { EventBanner } from './EventBanner';
+import Thumbnail from './Thumbnail';
 import styles from '@/app/styles/eventcard.module.css'; // changed from './eventcard.css'
 import UserBadgesInline, { BadgeChipsInline } from './UserBadgesInline';
 
@@ -96,10 +97,13 @@ export const SearchResult: React.FC<SearchResultProps> = ({
         <div className={styles.searchRow}>
             <CustomLink href={route || '#'} className={styles.searchLink}>
                 <div className={styles.avatarWrap}>
-                    <img
+                    <Thumbnail
                         src={img || `/images/default_${entity}.jpg`}
                         alt={header}
                         className={styles.avatarImg}
+                        width={40}
+                        height={40}
+                        sizes="40px"
                     />
                 </div>
                 <div className={styles.searchText}>
@@ -137,7 +141,7 @@ export const RelatedEventCard: React.FC<EventCardProps> = async ({ event }) => {
     return (
 
         <CustomLink href={`/events/${event.id}`} className={styles.card}>
-            <img src={defaultThumbnail} alt={event.title} className={styles.imageSm} />
+            <Thumbnail src={defaultThumbnail} alt={event.title} className={styles.imageSm} width={384} height={128} sizes="(min-width: 768px) 33vw, 100vw" />
             <div className={styles.content}>
                 <h3 className={styles.titleMd}>{event.title}</h3>
                 <p className={styles.description}>
@@ -166,7 +170,7 @@ export const EventCard: React.FC<EventCardProps> = async ({ event }) => {
         <div className={`${styles.card} ${styles.desktopOnly}`}>
             <CustomLink href={`/events/${event.id}`} className={styles.cardLink}>
                 <div className={styles.imageWrap}>
-                    <img src={defaultThumbnail} alt={event.title} className={styles.imageLg} />
+                    <Thumbnail src={defaultThumbnail} alt={event.title} className={styles.imageLg} width={384} height={192} sizes="(min-width: 768px) 33vw, 100vw" />
                     {hostGenres.length > 0 && (
                         <div className={styles.genreOverlay}>
                             <div className={styles.genreRow}>
@@ -242,7 +246,7 @@ const EventCardCompactView: React.FC<{
     <EventBanner banner={event.banner} note={event.bannerNote} />
     <div className={styles.compactCard}>
         <CustomLink href={`/events/${event.id}`} className={styles.compactLink}>
-            <img src={thumbnail} alt={event.title} className={styles.compactImage} />
+            <Thumbnail src={thumbnail} alt={event.title} className={styles.compactImage} width={96} height={96} sizes="96px" />
             <div className={styles.compactBody}>
                 <h3 className={styles.compactTitle}>{event.title}</h3>
                 <p className={styles.compactMeta}>

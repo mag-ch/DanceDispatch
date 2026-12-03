@@ -1,5 +1,6 @@
 'use client';
 import { createClient } from '@/lib/supabase/client';
+import Thumbnail from './Thumbnail';
 
 export interface CommunityMediaItem {
     path: string;
@@ -26,7 +27,7 @@ export default function CommunityMediaGallery({ items }: { items: CommunityMedia
                                 {isVideo ? (
                                     <video src={data.publicUrl} className="h-full w-full object-cover" controls playsInline preload="metadata" />
                                 ) : (
-                                    <img src={data.publicUrl} alt={item.eventName ?? 'Community media'} className="h-full w-full object-cover" loading="lazy" />
+                                    <Thumbnail src={data.publicUrl} alt={item.eventName ?? 'Community media'} className="h-full w-full object-cover" width={176} height={176} sizes="176px" />
                                 )}
                             </div>
                             {item.eventName && item.eventId && (

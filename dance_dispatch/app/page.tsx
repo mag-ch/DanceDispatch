@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getCachedEvents, getPendingReviewEventIds } from "@/lib/utils_supabase_server";
 import { EventCard } from '@/app/components/EventCard';
+import Thumbnail from '@/app/components/Thumbnail';
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import SearchBar from "./components/SearchBar";
@@ -236,7 +237,7 @@ function EntityEventsCard({ activity }: { activity: RecentActivityItem }) {
     <div className="flex w-[260px] shrink-0 snap-start flex-col rounded-xl border border-default bg-white p-3 shadow-sm transition hover:shadow-md dark:bg-bg/75 sm:w-[300px]">
       <Link href={activity.href} className="flex items-center gap-2">
         {activity.actorAvatar ? (
-          <img src={activity.actorAvatar} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+          <Thumbnail src={activity.actorAvatar} alt="" width={32} height={32} sizes="32px" className="h-8 w-8 shrink-0 rounded-full object-cover" />
         ) : (
           <div className="h-8 w-8 shrink-0 rounded-full bg-muted/30" />
         )}
@@ -249,9 +250,12 @@ function EntityEventsCard({ activity }: { activity: RecentActivityItem }) {
       <div className="mt-2 flex min-h-0 flex-1 flex-col gap-2">
         {events.map((event) => (
           <Link key={event.id} href={event.href} className="flex items-center gap-2">
-            <img
+            <Thumbnail
               src={event.imageUrl || '/images/default_events.jpg'}
               alt=""
+              width={40}
+              height={40}
+              sizes="40px"
               className="h-10 w-10 shrink-0 rounded-md object-cover"
             />
             <div className="min-w-0 leading-tight">
@@ -286,7 +290,7 @@ function ActivityCard({ activity }: { activity: RecentActivityItem }) {
       <Link href={activity.href} className="flex min-h-0 flex-1 flex-col gap-2">
         <div className="flex items-center gap-2">
           {activity.actorAvatar ? (
-            <img src={activity.actorAvatar} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+            <Thumbnail src={activity.actorAvatar} alt="" width={32} height={32} sizes="32px" className="h-8 w-8 shrink-0 rounded-full object-cover" />
           ) : (
             <div className="h-8 w-8 shrink-0 rounded-full bg-muted/30" />
           )}
@@ -299,9 +303,12 @@ function ActivityCard({ activity }: { activity: RecentActivityItem }) {
         </div>
 
         <div className="flex items-center gap-2">
-          <img
+          <Thumbnail
             src={activity.imageUrl || '/images/default_events.jpg'}
             alt=""
+            width={48}
+            height={48}
+            sizes="48px"
             className="h-12 w-12 shrink-0 rounded-md object-cover"
           />
           <div className="min-w-0 leading-tight">

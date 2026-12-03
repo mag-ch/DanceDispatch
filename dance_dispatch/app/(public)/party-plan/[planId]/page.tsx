@@ -5,6 +5,7 @@ import { Event } from '@/lib/utils';
 import { getPlanFromId } from '@/lib/server_utils';
 import { SavedPlan } from '../../profile/MakePartyPlanButton';
 import CopyShareButton from './CopyShareButton';
+import Thumbnail from '@/app/components/Thumbnail';
 
 const currencyFormatter = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -111,9 +112,12 @@ export default async function PartyPlanPage({ params }: { params: Promise<{ plan
                 className="flex items-stretch gap-4 rounded-lg border border-default px-4 py-3 transition hover:bg-accent-soft"
               >
                 <div className="aspect-square w-20 sm:w-24 rounded-md flex-none">
-                  <img
+                  <Thumbnail
                     src={getEventImageSrc(event)}
                     alt={`${event.title} flyer`}
+                    width={96}
+                    height={96}
+                    sizes="(min-width: 640px) 96px, 80px"
                     className="h-full w-full object-cover"
                   />
                 </div>

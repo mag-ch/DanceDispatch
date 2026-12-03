@@ -44,6 +44,16 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+Thumbnail views use Next.js image optimization, including for Supabase Storage images.
+The optimizer downloads the original on a cache miss, so this reduces repeated
+Supabase downloads rather than eliminating them. Image optimization and delivery
+may incur hosting-provider usage or charges. Full-size community media remains
+available in the lightbox.
+
+New uploaded flyers are resized to fit within 1600 pixels and converted to WebP
+when that produces a smaller file; otherwise the original is retained. Animated
+images retain their animation. Existing flyers and external image URLs are not changed.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

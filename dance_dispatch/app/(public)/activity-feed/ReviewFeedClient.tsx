@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { DisplayEventReview } from '@/app/components/EventReview';
 import { SaveEventButton } from '@/app/components/SaveEventButton';
+import Thumbnail from '@/app/components/Thumbnail';
 import { EventReview, ReviewActivityHighlight } from '@/lib/utils';
 import { Star } from 'lucide-react';
 import type { ActivitySections, RecentActivityItem } from '@/lib/recent-activity';
@@ -40,7 +41,7 @@ function ActivityFeedCard({ item, category }: { item: RecentActivityItem; catego
     return (
         <article className={`${styles.activityCard} ${CATEGORY_STYLES[category].color} rounded-lg p-4`}>
             <div className="flex items-center gap-2">
-                {item.actorAvatar && <img src={item.actorAvatar} alt="" className="h-8 w-8 rounded-full object-cover" />}
+                {item.actorAvatar && <Thumbnail src={item.actorAvatar} alt="" width={32} height={32} sizes="32px" className="h-8 w-8 rounded-full object-cover" />}
                 <Link href={item.href} className="font-semibold text-text hover:underline">{item.title}</Link>
                 <span className={`${styles.badge} ml-auto rounded-full px-2 py-0.5 text-[10px] font-bold uppercase`}>
                     {CATEGORY_STYLES[category].label}
@@ -48,7 +49,7 @@ function ActivityFeedCard({ item, category }: { item: RecentActivityItem; catego
             </div>
             {item.eventTitle && (
                 <Link href={item.href} className="mt-3 flex items-center gap-3">
-                    <img src={item.imageUrl || '/images/default_events.jpg'} alt="" className="h-12 w-12 rounded-md object-cover" />
+                    <Thumbnail src={item.imageUrl || '/images/default_events.jpg'} alt="" width={48} height={48} sizes="48px" className="h-12 w-12 rounded-md object-cover" />
                     <div className="min-w-0">
                         <p className="font-semibold text-text">{item.eventTitle}</p>
                         <p className="text-xs text-muted">
@@ -70,7 +71,7 @@ function ActivityFeedCard({ item, category }: { item: RecentActivityItem; catego
                 <div className="mt-3 space-y-2">
                     {item.entityEvents.map((event) => (
                         <Link key={event.id} href={event.href} className="flex items-center gap-3 hover:underline">
-                            <img src={event.imageUrl || '/images/default_events.jpg'} alt="" className="h-10 w-10 rounded-md object-cover" />
+                            <Thumbnail src={event.imageUrl || '/images/default_events.jpg'} alt="" width={40} height={40} sizes="40px" className="h-10 w-10 rounded-md object-cover" />
                             <span className="min-w-0">
                                 <span className="block truncate text-sm font-semibold text-text">{event.title}</span>
                                 <span className="block text-xs text-muted">{formatActivityDate(event.date, true)}</span>
@@ -203,7 +204,7 @@ export default function ReviewFeedClient({ initialReviews, initialHighlights, ac
                             <article key={`${item.category}-${item.review.id ?? `${item.review.eventId}-${item.review.username}-${item.review.dateSubmitted}`}`}
                                 className={`${styles.activityCard} ${CATEGORY_STYLES[item.category].color} rounded-lg p-4`}>
                                 <Link href={`/events/${item.review.eventId}`} className="mb-2 flex items-center gap-3">
-                                    <img src={item.review.eventImageUrl || '/images/default_events.jpg'} alt=""
+                                    <Thumbnail src={item.review.eventImageUrl || '/images/default_events.jpg'} alt="" width={48} height={48} sizes="48px"
                                         className="h-12 w-12 shrink-0 rounded-md border border-default object-cover" />
                                     <span className="text-sm font-semibold text-text hover:underline">{item.review.eventName}</span>
                                     <span className={`${styles.badge} rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide`}>

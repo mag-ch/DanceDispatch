@@ -6,6 +6,7 @@ import { Search, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MapBoundsBox } from './PartyMapView';
 import { isUpcoming } from '@/lib/date-utils';
+import Thumbnail from '@/app/components/Thumbnail';
 
 export type MapPartyEvent = {
   id: string;
@@ -115,9 +116,12 @@ function EventListItem({
         isSelected ? 'border-accent bg-accent/10' : 'border-default'
       }`}
     >
-      <img
+      <Thumbnail
         src={event.imageurl || '/images/default_events.jpg'}
         alt={event.title}
+        width={56}
+        height={56}
+        sizes="56px"
         className="h-14 w-14 flex-shrink-0 rounded object-cover"
       />
       <div className="min-w-0 flex-1">

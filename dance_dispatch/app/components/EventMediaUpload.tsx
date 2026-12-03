@@ -7,6 +7,7 @@ import { Upload, X, ImageIcon, Film, Loader2, ChevronRight, ChevronLeft } from '
 import { useAuth } from '../providers/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import type { FileObject } from "@supabase/storage-js";
+import Thumbnail from './Thumbnail';
 
 
 const MAX_FILES_PER_USER = 3;
@@ -259,7 +260,7 @@ const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
                                     <div className="absolute inset-0" /> {/* blocks video click */}
                                 </div>
                             ) : (
-                                <img src={item.url} alt={item.name} className="w-full h-full object-cover " />
+                                <Thumbnail src={item.url} alt={item.name} className="w-full h-full object-cover " width={160} height={160} sizes={mediaFiles ? '80px' : '(min-width: 640px) 160px, 128px'} />
                             )}
 
                             <div className="absolute top-1.5 left-1.5 bg-black/50 rounded-full p-0.5 z-10 ">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Event } from "@/lib/utils";
+import Thumbnail from "@/app/components/Thumbnail";
 
 type ViewMode = "month" | "week" | "day";
 
@@ -363,9 +364,12 @@ export default function PartyCalendarClient({ events, savedEventIds }: PartyCale
                       }`}
                     >
                       <div className={`flex ${showExpandedPreview ? "items-start gap-3" : "gap-2"}`}>
-                        <img
+                        <Thumbnail
                           src={image}
                           alt={event.title}
+                          width={64}
+                          height={64}
+                          sizes={showExpandedPreview ? "64px" : "48px"}
                           className={showExpandedPreview ? "h-16 w-16 rounded object-cover" : "h-12 w-12 rounded-sm object-cover"}
                         />
                         <div className="min-w-0 flex-1">

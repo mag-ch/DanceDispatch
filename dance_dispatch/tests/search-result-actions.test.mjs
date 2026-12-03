@@ -17,6 +17,7 @@ async function setup() {
     '@/lib/date-utils': { isUpcoming: (event) => event.startdate === 'upcoming' },
     './SaveEventButton': { SaveEventButton, FollowEntityButton },
     './CustomLink': { default: CustomLink },
+    './Thumbnail': { default: () => null },
     '@/app/styles/eventcard.module.css': { default: {} },
     './UserBadgesInline': { default: () => null, BadgeChipsInline: () => null },
   };

@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const { data: uploadedFile, error: uploadError } = await supabase.storage
       .from(FLYER_IMAGE_BUCKET)
       .upload(filePath, uploadImage.data, {
-        cacheControl: '3600',
+        cacheControl: '31536000',
         contentType: uploadImage.contentType,
         upsert: false,
       });

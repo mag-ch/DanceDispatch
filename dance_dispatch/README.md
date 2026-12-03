@@ -53,6 +53,9 @@ available in the lightbox.
 New uploaded flyers are resized to fit within 1600 pixels and converted to WebP
 when that produces a smaller file; otherwise the original is retained. Animated
 images retain their animation. Existing flyers and external image URLs are not changed.
+New profile pictures are similarly compressed, with a maximum dimension of 400
+pixels per frame. Existing profile pictures are unchanged; avatar displays use
+Next.js thumbnails when possible.
 
 ## Learn More
 

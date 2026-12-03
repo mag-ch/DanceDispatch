@@ -56,3 +56,11 @@ test('unsupported HTTP sources retain their original URL', async () => {
   const { Thumbnail } = await setup();
   assert.equal(Thumbnail({ ...props, src: 'http://example.com/image.jpg' }).props.unoptimized, true);
 });
+
+test('local profile picture previews retain their blob URL', async () => {
+  const { Thumbnail } = await setup();
+  const element = Thumbnail({ ...props, src: 'blob:https://example.com/preview' });
+  assert.equal(element.props.unoptimized, true);
+  const { props: image } = getImageProps(element.props);
+  assert.equal(image.src, 'blob:https://example.com/preview');
+});

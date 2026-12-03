@@ -8,6 +8,7 @@ import { ThemeToggle } from './ThemeProvider';
 import { Bell, MapPin, Menu, MessageSquarePlus, Plus, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { SubmitEventButton } from './SubmitEvent/SubmitEventButton';
+import Thumbnail from './Thumbnail';
 
 type NotificationItem = {
     id: string;
@@ -382,7 +383,7 @@ export function Header() {
                                 </span>
                                 <Link href='/profile' className="hidden items-center gap-2 rounded-full border border-white/10 pl-1 pr-3 transition hover:border-white/25 md:flex" aria-label="Open profile">
                                     <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-fuchsia-400 to-cyan-300 text-sm font-bold text-[#191323]">
-                                        {profilePicture ? <span className="h-full w-full bg-cover bg-center" style={{ backgroundImage: `url(${profilePicture})` }} /> : (username?.[0] ?? 'D').toUpperCase()}
+                                        {profilePicture ? <Thumbnail src={profilePicture} alt="" width={32} height={32} sizes="32px" className="h-full w-full object-cover" /> : (username?.[0] ?? 'D').toUpperCase()}
                                     </span>
                                     <span className=" max-w-20 truncate text-sm font-semibold text-text">{username ?? 'Profile'}</span>
                                 </Link>
@@ -473,7 +474,7 @@ export function Header() {
                                 </button>
                                 <Link href='/profile' onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-2 rounded-md px-3 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10" aria-label="Open profile">
                                     <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-fuchsia-400 to-cyan-300 text-sm font-bold text-[#191323]">
-                                        {profilePicture ? <span className="h-full w-full bg-cover bg-center" style={{ backgroundImage: `url(${profilePicture})` }} /> : (username?.[0] ?? 'D').toUpperCase()}
+                                        {profilePicture ? <Thumbnail src={profilePicture} alt="" width={32} height={32} sizes="32px" className="h-full w-full object-cover" /> : (username?.[0] ?? 'D').toUpperCase()}
                                     </span>
                                     <span className="max-w-20 truncate">{username ?? 'Profile'}</span>
                                 </Link>

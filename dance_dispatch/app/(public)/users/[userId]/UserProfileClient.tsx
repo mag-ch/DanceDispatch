@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import BlockUserButton from "@/app/components/BlockUserButton";
 import SearchableListModal from "@/app/components/SearchableListModal";
 import ProfileDetails from "@/app/components/ProfileDetails";
+import Thumbnail from "@/app/components/Thumbnail";
 
 type Profile = {
   id: string;
@@ -120,9 +121,12 @@ export default function UserProfileClient({
         <section className="bg-surface rounded-lg p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-              <img
+              <Thumbnail
                 src={profilePicture}
                 alt={displayName}
+                width={80}
+                height={80}
+                sizes="80px"
                 className="h-20 w-20 rounded-full object-cover"
               />
               <div>

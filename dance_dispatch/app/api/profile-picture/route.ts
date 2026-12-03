@@ -1,17 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requireAuth } from '@/lib/auth-helpers';
+import { ACCEPTED_IMAGE_TYPES, compressUploadedImage, InvalidUploadImageError, sanitizeImageFileName } from '@/lib/image-upload';
 
 const PROFILE_PICTURE_BUCKET = 'profile_pictures';
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const ACCEPTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
-
-function sanitizeFileName(fileName: string): string {
-  const extension = fileName.includes('.') ? fileName.slice(fileName.lastIndexOf('.')).toLowerCase() : '';
-  const baseName = fileName.replace(/\.[^.]+$/, '').toLowerCase();
-  const safeBaseName = baseName.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-  return `${safeBaseName || 'profile-photo'}${extension}`;
-}
+const MAX_IMAGE_DIMENSION = 400;
 
 function getStoragePathFromPublicUrl(publicUrl: string | null | undefined): string | null {
   if (!publicUrl || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
@@ -68,13 +62,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Failed to load current profile' }, { status: 500 });
     }
 
-    const filePath = `${user.id}/${Date.now()}-${sanitizeFileName(file.name)}`;
+    const uploadImage = await compressUploadedImage(file, MAX_IMAGE_DIMENSION, true);
+    const filePath = `${user.id}/${Date.now()}-${sanitizeImageFileName(file.name, uploadImage.extension, 'profile-photo')}`;
 
     const { data: uploadedFile, error: uploadError } = await supabase.storage
       .from(PROFILE_PICTURE_BUCKET)
-      .upload(filePath, file, {
+      .upload(filePath, uploadImage.data, {
         cacheControl: '3600',
-        contentType: file.type,
+        contentType: uploadImage.contentType,
         upsert: false,
       });
 
@@ -126,6 +121,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ profilePicture });
   } catch (error) {
     console.error('Error in POST /api/profile-picture:', error);
+    if (error instanceof InvalidUploadImageError) {
+      return NextResponse.json({
+        error: error.reason === 'unsupported'
+          ? 'Only JPEG, PNG, WEBP, and GIF images are supported'
+          : 'Could not read profile picture. Please upload a valid image.',
+      }, { status: 400 });
+    }
     return NextResponse.json({ error: 'Failed to upload profile picture' }, { status: 500 });
   }
 }

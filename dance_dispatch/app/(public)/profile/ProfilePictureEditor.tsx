@@ -2,6 +2,7 @@
 
 import { ChangeEvent, startTransition, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Thumbnail from '@/app/components/Thumbnail';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
@@ -132,9 +133,12 @@ export default function ProfilePictureEditor({
     <div className="flex flex-col items-center h-full w-full">
       {/* Top 2/3 — image centered */}
       <div className="flex flex-[2] min-h-0 w-full items-end justify-center">
-        <img
+        <Thumbnail
           src={previewUrl}
           alt={`${displayName} profile picture`}
+          width={180}
+          height={180}
+          sizes="180px"
           className="h-45 w-45 rounded-full border border-text/10 object-cover shadow-sm"
         />
       </div>

@@ -62,6 +62,10 @@ function formatCompactDate(value: string): string {
 export function EventDetailClient({ event, eventReviews, relatedEvents, venueAddress, submittedBy = null, showReviewModal = false, hostPreviousReviewsMap = new Map(), venuePreviousReviewsMap = new Map(), rsvpUsers = [] }: EventDetailClientProps) {
     const { session, loading: authLoading, isAdmin } = useAuth();
     const router = useRouter();
+    const creditedSubmitter = submittedBy ?? {
+        id: '6e4ebd27-9af5-4061-b049-e5e884091817',
+        username: 'li_aolin',
+    };
     const locationName = event.location?.trim() || 'Location Revealed To Ticket Holders';
     // Private reviews are only visible to their author, so exclude them from lists and counts.
     const visibleReviews = eventReviews.filter(
@@ -683,15 +687,12 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                                     {event.price != undefined ? (event.price == 0 ? 'Free Event' : `$${event.price}`) : 'Price TBD'}
                                 </span>}
                             </div>
-                            {submittedBy &&
                             <p className="mt-3 text-sm text-muted lg:hidden">
-                                    Submitted by:{' '}
-                                    <Link href={`/users/6e4ebd27-9af5-4061-b049-e5e884091817`} className="font-semibold text-text hover:underline">
-                                        {'li_aolin'}
-                                    </Link>
-                                </p>
-
-                        }
+                                Submitted by:{' '}
+                                <Link href={`/users/${creditedSubmitter.id}`} className="font-semibold text-text hover:underline">
+                                    {creditedSubmitter.username}
+                                </Link>
+                            </p>
                         </div>
 
                         {/* Event Details */}
@@ -1020,14 +1021,12 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                     {/* Right Column */}
                     <div>
                         <div className="space-y-6 lg:sticky lg:top-8">
-                            {submittedBy &&
                             <p className="hidden text-sm text-muted lg:block">
-                                    Submitted by:{' '}
-                                    <Link href={`/users/6e4ebd27-9af5-4061-b049-e5e884091817`} className="font-semibold text-text hover:underline">
-                                        {'li_aolin'}
-                                    </Link>
-                                </p>
-                        }
+                                Submitted by:{' '}
+                                <Link href={`/users/${creditedSubmitter.id}`} className="font-semibold text-text hover:underline">
+                                    {creditedSubmitter.username}
+                                </Link>
+                            </p>
                             <div className="hidden rounded-2xl border border-cyan-300/35 bg-gradient-to-br from-cyan-50 via-surface to-amber-50 p-4 shadow-[0_12px_35px_rgba(8,145,178,0.14)] dark:from-cyan-500/10 dark:via-surface dark:to-amber-500/10 lg:block">
                                 <div className="mb-3">
                                     <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-700 dark:text-cyan-300">{isPastEvent ? 'Who Attended' : 'Who\'s Going?'} ({rsvpUsers.length})</p>

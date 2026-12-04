@@ -8,6 +8,8 @@ import { useAuth } from '../providers/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import type { FileObject } from "@supabase/storage-js";
 import Thumbnail from './Thumbnail';
+import DeferredVideo, { VIDEO_POSTER } from './DeferredVideo';
+import { transcodeToMp4 } from '@/lib/video-compression';
 
 
 const MAX_FILES_PER_USER = 3;
@@ -156,31 +158,6 @@ const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
         }
     };
 
-    // Transcodes in-browser (ffmpeg.wasm) to H.264/AAC MP4 for universal playback.
-    const transcodeToMp4 = async (file: File): Promise<File> => {
-        const { FFmpeg } = await import('@ffmpeg/ffmpeg');
-        const { fetchFile, toBlobURL } = await import('@ffmpeg/util');
-        const ffmpeg = new FFmpeg();
-        const base = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd';
-        await ffmpeg.load({
-            coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'),
-            wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm'),
-        });
-        const inputName = `input.${file.name.split('.').pop() || 'mp4'}`;
-        await ffmpeg.writeFile(inputName, await fetchFile(file));
-        const code = await ffmpeg.exec([
-            '-i', inputName,
-            '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-            '-c:a', 'aac', '-movflags', '+faststart',
-            'output.mp4',
-        ]);
-        if (code !== 0) throw new Error('Video conversion failed.');
-        const data = await ffmpeg.readFile('output.mp4');
-        ffmpeg.terminate();
-        const baseName = file.name.replace(/\.[^.]+$/, '');
-        return new File([data as Uint8Array<ArrayBuffer>], `${baseName}.mp4`, { type: 'video/mp4' });
-    };
-
     const uploadFile = async (file: File, hostId: string) => {
         setUploading(true);
         try {
@@ -256,7 +233,7 @@ const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
                             {item.type === 'video' ? (
                                 <div className="relative w-full h-full">
-                                    <video src={item.url} className="w-full h-full object-cover" muted playsInline />
+                                    <video className="w-full h-full object-cover" poster={VIDEO_POSTER} preload="metadata" muted playsInline aria-hidden="true" />
                                     <div className="absolute inset-0" /> {/* blocks video click */}
                                 </div>
                             ) : (
@@ -275,7 +252,7 @@ const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
                                     type="button"
                                     onClick={() => setLightboxItem(item)}
                                     className="absolute inset-0 w-full h-full z-[1] cursor-pointer"
-                                    aria-label="View media"
+                                    aria-label={item.type === 'video' ? 'Open video' : 'View media'}
                                 />
                            {item.path.includes(`/${userId}/`) && (
                             confirmingDelete === item.path ? (
@@ -437,12 +414,10 @@ const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
                         {/* Media */}
                         {lightboxItem.type === 'video' ? (
-                            <video
+                            <DeferredVideo
+                                key={lightboxItem.path}
                                 src={lightboxItem.url}
-                                className="max-w-full max-h-full rounded-xl shadow-2xl"
-                                controls
-                                autoPlay
-                                playsInline
+                                className="h-full w-full max-w-full max-h-full object-contain rounded-xl shadow-2xl"
                             />
                         ) : (
                             <img

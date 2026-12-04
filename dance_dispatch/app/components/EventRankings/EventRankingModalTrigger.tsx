@@ -1,6 +1,6 @@
 import { getCachedEvents } from '@/lib/utils_supabase_server';
 import { getCurrentUser } from '@/lib/auth-helpers';
-import { getAllEventComparisons } from '@/lib/event-comparisons-server';
+import { getAllEventComparisons, getAllSkippedEventComparisons } from '@/lib/event-comparisons-server';
 import { getSavedEventsForUserServer } from '@/lib/server_utils';
 import type { Event } from '@/lib/utils';
 import { EventRankingModal, ModalComparison, ModalEvent } from './EventRankingModal';
@@ -33,7 +33,10 @@ export async function EventRankingModalTrigger() {
   const attended = await getSavedEventsForUserServer(user.id, 'past');
   if (attended.length < 2) return null;
 
-  const comparisons = await getAllEventComparisons(user.id);
+  const [comparisons, skippedPairs] = await Promise.all([
+    getAllEventComparisons(user.id),
+    getAllSkippedEventComparisons(user.id),
+  ]);
 
   const eventMap = new Map(attended.map((e) => [String(e.id), e]));
 
@@ -59,6 +62,7 @@ export async function EventRankingModalTrigger() {
   return (
     <EventRankingModal
       comparisons={comparisonList}
+      skippedPairs={skippedPairs}
       reviewableEvents={reviewableEvents}
       attendedEvents={attended.map(toModalEvent)}
     />

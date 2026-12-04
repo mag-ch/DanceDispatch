@@ -101,7 +101,7 @@ export default function AllTimeEventRankingsButton({ rankings, provisional, hasC
                   <p className="mb-3 text-xs text-muted">Rankings are provisional until you finish the suggested matchups.</p>
                 )}
                 {hasConflicts && (
-                  <p className="mb-3 text-xs text-muted">Conflicting preferences share a rank.</p>
+                  <p className="mb-3 text-xs text-muted">Skipped matchups and conflicting preferences share a rank.</p>
                 )}
                 <p className="mb-3 text-xs text-muted">Scores show wins minus losses; order also uses implied preferences.</p>
                 <ol className="space-y-2">

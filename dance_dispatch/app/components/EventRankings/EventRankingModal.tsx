@@ -14,7 +14,7 @@ import {
   Star,
   Sparkles,
 } from 'lucide-react';
-import { saveEventComparison, updateEventComparison, markEventNotAttended } from '@/lib/saveEventComparisons';
+import { saveEventComparison, skipEventComparison, updateEventComparison, markEventNotAttended } from '@/lib/saveEventComparisons';
 import { rankEvents } from '@/lib/event-rankings';
 
 export type ModalEvent = {
@@ -34,6 +34,7 @@ export type ModalComparison = {
 
 type Props = {
   comparisons: ModalComparison[];
+  skippedPairs: [string, string][];
   reviewableEvents: ModalEvent[];
   attendedEvents: ModalEvent[];
   autoOpen?: boolean;
@@ -44,6 +45,7 @@ const AUTO_CLOSE_SECONDS = 3;
 
 export function EventRankingModal({
   comparisons: initialComparisons,
+  skippedPairs: initialSkippedPairs,
   attendedEvents: initialAttendedEvents,
   reviewableEvents,
   autoOpen = true,
@@ -52,6 +54,7 @@ export function EventRankingModal({
   const [isOpen, setIsOpen] = useState(false);
   const [attendedEvents, setAttendedEvents] = useState(initialAttendedEvents);
   const [comparisons, setComparisons] = useState(initialComparisons);
+  const [skippedPairs, setSkippedPairs] = useState(initialSkippedPairs);
   const [activeTab, setActiveTab] = useState<'matchup' | 'history' | 'rankings'>('matchup');
   const [voting, setVoting] = useState(false);
   const [justVoted, setJustVoted] = useState(false);
@@ -59,7 +62,6 @@ export function EventRankingModal({
   const [secondsLeft, setSecondsLeft] = useState(AUTO_CLOSE_SECONDS);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [skippedPairs, setSkippedPairs] = useState<[string, string][]>([]);
 
   const eventMap = useMemo(() => {
     const map = new Map<string, ModalEvent>();
@@ -137,11 +139,25 @@ export function EventRankingModal({
     [currentMatchup, router, voting]
   );
 
-  const handleSkip = useCallback(() => {
+  const handleSkip = useCallback(async () => {
     if (!currentMatchup || voting) return;
+    setVoting(true);
     setError(null);
-    setSkippedPairs((prev) => [...prev, [currentMatchup[0].id, currentMatchup[1].id]]);
-  }, [currentMatchup, voting]);
+    const [eventA, eventB] = currentMatchup;
+    try {
+      const result = await skipEventComparison(eventA.id, eventB.id);
+      if (!result.success) {
+        setError(result.error || 'Unable to skip this matchup. Please try again.');
+        return;
+      }
+      setSkippedPairs((prev) => [...prev, [eventA.id, eventB.id]]);
+      router.refresh();
+    } catch {
+      setError('Unable to skip this matchup. Please try again.');
+    } finally {
+      setVoting(false);
+    }
+  }, [currentMatchup, router, voting]);
 
   const handleDidntGo = useCallback(
     async (eventId: string) => {
@@ -360,7 +376,7 @@ export function EventRankingModal({
                         disabled={voting}
                         className="w-full rounded-lg border border-zinc-800 px-2 py-1.5 text-xs font-medium text-zinc-400 hover:border-red-500/40 hover:text-red-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        I didn't go
+                        I didn&apos;t go
                       </button>
                       </div>
                     ))}
@@ -517,7 +533,7 @@ export function EventRankingModal({
 
           {activeTab === 'rankings' && (
             <div className="p-5">
-              {comparisons.length === 0 ? (
+              {comparisons.length === 0 && skippedPairs.length === 0 ? (
                 <p className="text-center text-sm text-zinc-500 py-8">
                   Complete some matchups to see your rankings.
                 </p>
@@ -527,46 +543,50 @@ export function EventRankingModal({
                     <p className="text-xs text-zinc-400">Rankings are provisional until you finish the suggested matchups.</p>
                   )}
                   {ranking.hasConflicts && (
-                    <p className="text-xs text-zinc-400">Conflicting preferences share a rank.</p>
+                    <p className="text-xs text-zinc-400">Skipped matchups and conflicting preferences share a rank.</p>
                   )}
                   <p className="text-xs text-zinc-400">Scores show wins minus losses; order also uses implied preferences.</p>
-                  {ranking.rankings.map((r, idx) => (
-                    <div
-                      key={r.eventId}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-lg ${
-                        idx === 0
-                          ? 'bg-amber-500/5 border border-amber-500/10'
-                          : 'bg-zinc-900/50 border border-zinc-800/50'
-                      }`}
-                    >
+                  {ranking.rankings.map((r, idx) => {
+                    const skipped = skippedPairs.some(([a, b]) => a === r.eventId || b === r.eventId);
+                    const hasVotes = r.wins + r.losses > 0;
+                    return (
                       <div
-                        className={`
+                        key={r.eventId}
+                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg ${
+                          idx === 0
+                            ? 'bg-amber-500/5 border border-amber-500/10'
+                            : 'bg-zinc-900/50 border border-zinc-800/50'
+                        }`}
+                      >
+                        <div
+                          className={`
                           flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold shrink-0
                           ${idx === 0 ? 'bg-amber-500/15 text-amber-400' : ''}
                           ${idx === 1 ? 'bg-zinc-500/15 text-zinc-300' : ''}
                           ${idx === 2 ? 'bg-orange-500/15 text-orange-400' : ''}
                           ${idx > 2 ? 'bg-zinc-800 text-zinc-500' : ''}
                         `}
-                      >
-                        {r.wins + r.losses === 0 ? '–' : idx === 0 && r.rank === 1 ? <Sparkles className="w-3 h-3" /> : r.rank}
+                        >
+                          {!hasVotes && !skipped ? '–' : idx === 0 && r.rank === 1 ? <Sparkles className="w-3 h-3" /> : r.rank}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-zinc-200 truncate">
+                            {eventMap.get(r.eventId)?.title}
+                          </p>
+                          <p className="text-xs text-zinc-500 truncate">
+                            {skipped ? 'Approx. same as skipped matchup' : !hasVotes ? 'Not compared' : eventMap.get(r.eventId)?.subtitle}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-xs font-mono ${
+                            r.score > 0 ? 'text-emerald-400' : r.score < 0 ? 'text-red-400' : 'text-zinc-500'
+                          }`}
+                        >
+                          {!hasVotes ? '' : r.score > 0 ? `+${r.score}` : r.score}
+                        </span>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-zinc-200 truncate">
-                          {eventMap.get(r.eventId)?.title}
-                        </p>
-                        <p className="text-xs text-zinc-500 truncate">
-                          {r.wins + r.losses === 0 ? 'Not compared' : eventMap.get(r.eventId)?.subtitle}
-                        </p>
-                      </div>
-                      <span
-                        className={`text-xs font-mono ${
-                          r.score > 0 ? 'text-emerald-400' : r.score < 0 ? 'text-red-400' : 'text-zinc-500'
-                        }`}
-                      >
-                        {r.wins + r.losses === 0 ? '' : r.score > 0 ? `+${r.score}` : r.score}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

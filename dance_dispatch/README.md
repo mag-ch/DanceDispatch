@@ -57,6 +57,11 @@ New profile pictures are similarly compressed, with a maximum dimension of 400
 pixels per frame. Existing profile pictures are unchanged; avatar displays use
 Next.js thumbnails when possible.
 
+Community videos show a local placeholder and do not load video data until Play
+is pressed. New uploads are converted in the browser to H.264/AAC MP4, with a
+1280-pixel maximum dimension and reduced video and audio quality. Conversion
+does not guarantee a smaller file for every source; existing videos are unchanged.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

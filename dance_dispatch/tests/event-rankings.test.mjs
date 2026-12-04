@@ -35,6 +35,17 @@ test('known transitive preferences need no redundant matchup', () => {
   assert.deepEqual(Array.from(result.rankings, (item) => item.eventId), ['a', 'b', 'c']);
 });
 
+test('skipped matchups are tied and are not requested again', () => {
+  const result = rankEvents(['a', 'b', 'c'], [], ['a', 'b', 'c'], [['a', 'b']]);
+  const tiedRanks = result.rankings
+    .filter((item) => item.eventId === 'a' || item.eventId === 'b')
+    .map((item) => item.rank);
+
+  assert.equal(tiedRanks[0], tiedRanks[1]);
+  assert.equal(result.hasConflicts, true);
+  assert.notDeepEqual(Array.from(result.nextMatchup ?? []).sort(), ['a', 'b']);
+});
+
 test('adaptive matchups sort all-time events without comparing every pair', () => {
   for (const order of [
     ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
@@ -116,6 +127,70 @@ test('comparison history is paginated, scoped to the user, and errors are surfac
   await assert.rejects(getAllEventComparisons('user'), /query failed/);
 });
 
+test('skipping a matchup persists one canonical user-scoped pair', async () => {
+  const calls = [];
+  const supabase = {
+    from(table) {
+      calls.push(['from', table]);
+      return {
+        async upsert(row, options) {
+          calls.push(['upsert', row, options]);
+          return { error: null };
+        },
+      };
+    },
+  };
+  const { skipEventComparison } = await load('../lib/saveEventComparisons.ts', {
+    'next/headers': { cookies: async () => ({}) },
+    'next/cache': { revalidatePath() {} },
+    '@/lib/supabase/server': { createClient: async () => supabase },
+    './auth-helpers': { requireAuth: async () => ({ id: 'user' }) },
+  });
+
+  const result = await skipEventComparison('9', '3');
+  const upsert = calls.find((call) => call[0] === 'upsert');
+
+  assert.equal(result.success, true);
+  assert.equal(calls[0][1], 'event_comparison_skips');
+  assert.equal(upsert[1].user_id, 'user');
+  assert.equal(upsert[1].event_a_id, 3);
+  assert.equal(upsert[1].event_b_id, 9);
+  assert.equal(upsert[2].onConflict, 'user_id,event_a_id,event_b_id');
+  assert.equal(upsert[2].ignoreDuplicates, true);
+});
+
+test('skipped matchups load for the current user', async () => {
+  const calls = [];
+  const supabase = {
+    from(table) {
+      calls.push(['from', table]);
+      return {
+        select() { return this; },
+        eq(...args) { calls.push(['eq', ...args]); return this; },
+        order() { return this; },
+        async range() {
+          return {
+            data: [{ event_a_id: 3, event_b_id: 9 }],
+            error: null,
+          };
+        },
+      };
+    },
+  };
+  const { getAllSkippedEventComparisons } = await load('../lib/event-comparisons-server.ts', {
+    'server-only': {},
+    '@/lib/supabase/server': { createClient: async () => supabase },
+  });
+
+  const result = await getAllSkippedEventComparisons('user');
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0][0], '3');
+  assert.equal(result[0][1], '9');
+  assert.equal(calls[0][1], 'event_comparison_skips');
+  assert.ok(calls.some((call) => call[0] === 'eq' && call[1] === 'user_id' && call[2] === 'user'));
+});
+
 test('landing matchups include two old attended events and their historical vote', async () => {
   const attended = ['1', '2'].map((id) => ({
     id, title: `Party ${id}`, location: 'Venue', startdate: '2020-01-01',
@@ -126,6 +201,7 @@ test('landing matchups include two old attended events and their historical vote
     '@/lib/auth-helpers': { getCurrentUser: async () => ({ id: 'user' }) },
     '@/lib/event-comparisons-server': {
       getAllEventComparisons: async () => [{ id: 'vote', eventAId: '1', eventBId: '2', winnerId: '2' }],
+      getAllSkippedEventComparisons: async () => [['1', '3']],
     },
     '@/lib/server_utils': { getSavedEventsForUserServer: async () => attended },
     './EventRankingModal': { EventRankingModal: () => null },
@@ -134,6 +210,7 @@ test('landing matchups include two old attended events and their historical vote
   assert.equal(result.props.attendedEvents.length, 2);
   assert.equal(result.props.comparisons.length, 1);
   assert.equal(result.props.comparisons[0].winnerId, '2');
+  assert.deepEqual(result.props.skippedPairs, [['1', '3']]);
 });
 
 test('matchup modal advances after a vote and updates the next adaptive pair', async () => {
@@ -167,6 +244,7 @@ test('matchup modal advances after a vote and updates the next adaptive pair', a
   const props = {
     autoOpen: false,
     comparisons: [],
+    skippedPairs: [],
     reviewableEvents: attendedEvents,
     attendedEvents,
   };

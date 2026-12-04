@@ -16,7 +16,7 @@ import BlockedUsers from './BlockedUsers';
 import ProfileEditor from './ProfileEditor';
 import AllTimeEventRankingsButton, { type AllTimeEventRanking } from './AllTimeEventRankingsButton';
 import { EventRankingModal, type ModalComparison, type ModalEvent } from '@/app/components/EventRankings/EventRankingModal';
-import { getAllEventComparisons } from '@/lib/event-comparisons-server';
+import { getAllEventComparisons, getAllSkippedEventComparisons } from '@/lib/event-comparisons-server';
 import { rankEvents } from '@/lib/event-rankings';
 // import AdminInviteCodePanel from './AdminInviteCodePanel';
 
@@ -29,7 +29,7 @@ export default async function ProfilePage() {
     const userdata = await getUserById(user.id);
     const displayName = userdata?.full_name || userdata?.username || user.email || 'User';
     
-    const [followedVenues, favoriteDJs, followedUsers, upcomingEvents, pastEvents, userReviews, missionStatus, pointsSummary, hosts, eventComparisons] = await Promise.all([
+    const [followedVenues, favoriteDJs, followedUsers, upcomingEvents, pastEvents, userReviews, missionStatus, pointsSummary, hosts, eventComparisons, skippedEventComparisons] = await Promise.all([
         getAllFollowedVenues(user.id),
         getAllFollowedHosts(user.id),
         getAllFollowedUsers(user.id),
@@ -40,6 +40,7 @@ export default async function ProfilePage() {
         getUserPointsSummary(user.id),
         getHosts(),
         getAllEventComparisons(user.id),
+        getAllSkippedEventComparisons(user.id),
     ]);
 
     const followedUserBadgeMap = await getTopBadgesForUsers(
@@ -104,7 +105,12 @@ export default async function ProfilePage() {
         const eventB = modalEventsById.get(comparison.eventBId);
         return eventA && eventB ? [{ id: comparison.id, eventA, eventB, winnerId: comparison.winnerId }] : [];
     });
-    const eventRanking = rankEvents(modalEvents.map((event) => event.id), eventComparisons);
+    const eventRanking = rankEvents(
+        modalEvents.map((event) => event.id),
+        eventComparisons,
+        undefined,
+        skippedEventComparisons,
+    );
     const allTimeEventRankings: AllTimeEventRanking[] = eventRanking.rankings
         .map(({ eventId, wins, losses, score, rank }) => {
             const event = modalEventsById.get(eventId)!;
@@ -373,6 +379,7 @@ export default async function ProfilePage() {
                         {modalEvents.length >= 2 && (
                             <EventRankingModal
                                 comparisons={modalComparisons}
+                                skippedPairs={skippedEventComparisons}
                                 attendedEvents={modalEvents}
                                 reviewableEvents={[]}
                                 autoOpen={false}

@@ -1,6 +1,7 @@
 'use client';
 import { createClient } from '@/lib/supabase/client';
 import Thumbnail from './Thumbnail';
+import DeferredVideo from './DeferredVideo';
 
 export interface CommunityMediaItem {
     path: string;
@@ -25,7 +26,7 @@ export default function CommunityMediaGallery({ items }: { items: CommunityMedia
                         <figure key={item.path} className="w-44 shrink-0">
                             <div className="aspect-square overflow-hidden rounded-lg bg-gray-100">
                                 {isVideo ? (
-                                    <video src={data.publicUrl} className="h-full w-full object-cover" controls playsInline preload="metadata" />
+                                    <DeferredVideo src={data.publicUrl} className="h-full w-full object-cover" />
                                 ) : (
                                     <Thumbnail src={data.publicUrl} alt={item.eventName ?? 'Community media'} className="h-full w-full object-cover" width={176} height={176} sizes="176px" />
                                 )}

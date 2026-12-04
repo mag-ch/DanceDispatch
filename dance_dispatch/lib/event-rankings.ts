@@ -39,6 +39,17 @@ export function rankEvents(
     stats.get(loserId)!.losses++;
   }
 
+  const skippedEventIds = new Set<string>();
+  for (const [eventAId, eventBId] of skippedPairs) {
+    if (eventAId === eventBId || !edges.has(eventAId) || !edges.has(eventBId)) continue;
+    edges.get(eventAId)!.add(eventBId);
+    edges.get(eventBId)!.add(eventAId);
+    reverseEdges.get(eventAId)!.add(eventBId);
+    reverseEdges.get(eventBId)!.add(eventAId);
+    skippedEventIds.add(eventAId);
+    skippedEventIds.add(eventBId);
+  }
+
   // Condense conflicting cycles into ties before ordering the preference graph.
   const visited = new Set<string>();
   const finishOrder: string[] = [];
@@ -133,8 +144,10 @@ export function rankEvents(
   // week's) only about half must be compared, so a clear ranking ends matchups.
   const firstIndex = (component: number) =>
     Math.min(...components[component].map((id) => originalIndex.get(id)!));
-  const compareCount = (id: string) => stats.get(id)!.wins + stats.get(id)!.losses;
-  const isCompared = (component: number) => components[component].some((id) => compareCount(id) > 0);
+  const compareCount = (id: string) =>
+    stats.get(id)!.wins + stats.get(id)!.losses + (skippedEventIds.has(id) ? 1 : 0);
+  const isCompared = (component: number) =>
+    components[component].some((id) => stats.get(id)!.wins + stats.get(id)!.losses > 0 || skippedEventIds.has(id));
   const focusProvided = focusEventIds !== undefined;
   const focus = new Set((focusEventIds ?? ids).filter((id) => edges.has(id)));
   const comparedFocusCount = [...focus].filter((id) => compareCount(id) > 0).length;
@@ -154,10 +167,6 @@ export function rankEvents(
     if (insertionOrder.length >= 2) break;
     if (!insertionOrder.includes(component)) insertionOrder.push(component);
   }
-  // A skipped pair counts as "no preference": the later event is placed after.
-  const skipped = new Set(skippedPairs.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]));
-  const isSkipped = (x: number, y: number) =>
-    components[x].some((a) => components[y].some((b) => skipped.has(`${a}|${b}`)));
   const sorted: number[] = [];
   let nextMatchup: [string, string] | null = null;
   for (const component of insertionOrder) {
@@ -168,7 +177,7 @@ export function rankEvents(
       const other = sorted[mid];
       if (reaches(component, other)) {
         high = mid;
-      } else if (reaches(other, component) || isSkipped(component, other)) {
+      } else if (reaches(other, component)) {
         low = mid + 1;
       } else {
         nextMatchup = [components[component][0], components[other][0]];

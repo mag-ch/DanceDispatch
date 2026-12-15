@@ -25,6 +25,15 @@ test('stored event end is compared to Eastern time regardless of server timezone
   assert.throws(() => isPastStoredEvent(null, '2026-02-31T12:00:00Z'), /invalid end time/);
 });
 
+test('display event dates use the same Eastern end-time boundary as attendance', async () => {
+  const { isPastEvent } = await load('../lib/event-attendance.ts', {});
+  const event = { startdate: '2026-07-01', starttime: '20:00:00', enddate: '2026-07-01', endtime: '22:00' };
+  assert.equal(isPastEvent(event, new Date('2026-07-02T01:59:59Z')), false);
+  assert.equal(isPastEvent(event, new Date('2026-07-02T02:00:01Z')), true);
+  assert.equal(isPastEvent({ startdate: '2026-01-01', starttime: '22:00:00' }, new Date('2026-01-02T03:00:01Z')), true);
+  assert.equal(isPastEvent({ ...event, enddate: '2026-07-02' }, new Date('2026-07-02T02:00:01Z')), false);
+});
+
 async function setupRoute({ past = false, event = true, user = true } = {}) {
   const calls = [];
   const supabase = {
@@ -143,6 +152,66 @@ function elements(node, predicate) {
 
 const click = { preventDefault() {}, stopPropagation() {} };
 const findButton = (tree, label) => elements(tree, (element) => element.type === 'button' && element.props.children === label)[0];
+
+test('event details replace tickets when the event ends even after an earlier attendance lookup', async () => {
+  const slots = [];
+  let index = 0;
+  const effects = [];
+  let hasEnded = false;
+  let tick;
+  const hooks = {
+    useState(initial) {
+      const current = index++;
+      if (!(current in slots)) slots[current] = typeof initial === 'function' ? initial() : initial;
+      return [slots[current], (value) => { slots[current] = typeof value === 'function' ? value(slots[current]) : value; }];
+    },
+    useRef(initial) {
+      const current = index++;
+      if (!(current in slots)) slots[current] = { current: initial };
+      return slots[current];
+    },
+    useEffect(effect) { effects.push(effect); },
+  };
+  const component = await load('../app/(public)/events/[eventId]/EventDetailClient.tsx', {
+    react: hooks,
+    'react/jsx-runtime': jsxRuntime,
+    'next/image': { default: () => null },
+    'next/link': { default: () => null },
+    'next/navigation': { useRouter: () => ({ refresh() {} }) },
+    'lucide-react': {},
+    '@/app/providers/AuthContext': { useAuth: () => ({ session: { user: { id: 'user' } }, loading: false }) },
+    '@/lib/utils': {},
+    '@/app/components/EventReview': {},
+    '@/app/components/SaveEventButton': {},
+    '@/app/components/EventCard': {},
+    '@/app/components/HostChip': {},
+    '@/app/components/ShareModal': {},
+    '@/app/components/AuthRequiredModal': {},
+    '@/app/components/UserBadgesInline': {},
+    '@/lib/utils_supabase': {},
+    '@/app/components/HostSelector': {},
+    '@/app/components/Components': {},
+    '@/lib/event-attendance': { isPastEvent: () => hasEnded },
+  }, {
+    fetch: async () => ({ ok: true, json: async () => ({ isSaved: false, isPastEvent: false }) }),
+    window: { setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
+  });
+  const props = {
+    event: { id: '42', title: 'Party', startdate: '2026-07-01', starttime: '20:00:00', enddate: '2026-07-01', endtime: '22:00:00', externallink: 'https://tickets.example' },
+    eventReviews: [], relatedEvents: [], venueAddress: '',
+  };
+  const render = () => { index = 0; effects.length = 0; return component.EventDetailClient(props); };
+  let tree = render();
+  assert.ok(elements(tree, (element) => element.type === 'a' && element.props.href === props.event.externallink).length);
+  effects[0]();
+  effects[1]();
+  await new Promise((resolve) => setImmediate(resolve));
+  hasEnded = true;
+  tick();
+  tree = render();
+  assert.ok(findButton(tree, 'Log Your Experience'));
+  assert.equal(elements(tree, (element) => element.type === 'a' && element.props.href === props.event.externallink).length, 0);
+});
 
 test('past attendance is confirmed before saving, then prompts for a review', async () => {
   const { render, runEffects, calls } = await setupButton();

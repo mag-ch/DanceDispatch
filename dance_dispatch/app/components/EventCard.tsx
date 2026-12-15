@@ -2,6 +2,7 @@ import React from 'react';
 import { processUrl, resolveServerImageUrl } from '@/lib/utils'
 import type { Event } from '@/lib/utils'
 import { formatDateOnly } from '@/lib/date-utils';
+import { isPastEvent } from '@/lib/event-attendance';
 import { FollowEntityButton, SaveEventButton } from './SaveEventButton';
 import CustomLink from './CustomLink';
 import { EventBanner } from './EventBanner';
@@ -156,6 +157,7 @@ export const EventCard: React.FC<EventCardProps> = async ({ event }) => {
     const defaultThumbnail = await resolveServerImageUrl(event.imageurl, `/images/default_events.jpg`);
 
     const extLink = event.externallink ?? undefined;
+    const hasEnded = isPastEvent(event);
     const hostGenres = Array.from(new Set((event.hostGenres ?? []).map((genre) => String(genre).trim()).filter(Boolean)));
 
     const truncateDescription = (text: string, maxLength: number = 100) => {
@@ -212,7 +214,14 @@ export const EventCard: React.FC<EventCardProps> = async ({ event }) => {
                 </div>
             </CustomLink>
 
-            {extLink && (
+            {hasEnded ? (
+                <CustomLink
+                    href={`/events/${event.id}?showReviewModal=true`}
+                    className={styles.ticketLink}
+                >
+                    <span className={styles.metaLabel}>Log Your Experience</span>
+                </CustomLink>
+            ) : extLink && (
                 <CustomLink
                     href={extLink}
                     target="_blank"

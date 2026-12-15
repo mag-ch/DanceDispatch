@@ -19,3 +19,12 @@ export function isPastStoredEvent(start: string | null, end: string | null, now 
   const currentWallTime = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'), now.getMilliseconds());
   return wallTime < currentWallTime;
 }
+
+export function isPastEvent(
+  event: { startdate: string; starttime?: string | null; enddate?: string | null; endtime?: string | null },
+  now = new Date()
+): boolean {
+  const date = (event.enddate || event.startdate).split('T')[0];
+  const time = event.endtime || event.starttime || '23:59:59';
+  return isPastStoredEvent(null, `${date}T${time.length === 5 ? `${time}:00` : time}`, now);
+}

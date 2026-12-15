@@ -16,7 +16,7 @@ import { BadgeChipsInline } from '@/app/components/UserBadgesInline';
 import { openInMaps } from '@/lib/utils_supabase';
 import { HostSelector } from '@/app/components/HostSelector';
 import { renderDescriptionWithLineBreaks } from '@/app/components/Components';
-import { isUpcoming } from '@/lib/date-utils';
+import { isPastEvent as eventHasEnded } from '@/lib/event-attendance';
 
 
 interface EventDetailClientProps {
@@ -75,7 +75,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
     const postEventReviews = visibleReviews.filter((review) => !review.isPreEvent);
     const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
     const [isSavedEvent, setIsSavedEvent] = useState<boolean | null>(null);
-    const [savedEventIsPast, setSavedEventIsPast] = useState<boolean | null>(null);
+    const [, setClockTick] = useState(0);
     const openedReviewFromUrl = useRef(false);
     const [showShareModal, setShowShareModal] = useState(false);
     const [showImageModal, setShowImageModal] = useState(false);
@@ -152,20 +152,24 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
         externallink: event.externallink ?? '',
         price: event.price?.toString() ?? '',
     });
-    const isPastEvent = savedEventIsPast ?? !isUpcoming(event);
+    const isPastEvent = eventHasEnded(event);
+
+    useEffect(() => {
+        const timer = window.setInterval(() => setClockTick((tick) => tick + 1), 60_000);
+        return () => window.clearInterval(timer);
+    }, []);
 
     useEffect(() => {
         let isMounted = true;
 
         if (authLoading || !session) {
             setIsSavedEvent(null);
-            setSavedEventIsPast(null);
             return () => {
                 isMounted = false;
             };
         }
 
-        fetch(`/api/users/saved-events/${event.id}`)
+        fetch(`/api/users/saved-events/${event.id}`, { cache: 'no-store' })
             .then((response) => {
                 if (!response.ok) throw new Error('Failed to load attendance status');
                 return response.json();
@@ -176,7 +180,6 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                 }
                 if (isMounted) {
                     setIsSavedEvent(data.isSaved);
-                    setSavedEventIsPast(data.isPastEvent);
                 }
             })
             .catch((error) => {
@@ -198,13 +201,12 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
         }
 
         try {
-            const response = await fetch(`/api/users/saved-events/${event.id}`);
+            const response = await fetch(`/api/users/saved-events/${event.id}`, { cache: 'no-store' });
             const data = await response.json();
             if (!response.ok || typeof data.isSaved !== 'boolean' || typeof data.isPastEvent !== 'boolean') {
                 throw new Error(data.error || 'Failed to load attendance status');
             }
             setIsSavedEvent(data.isSaved);
-            setSavedEventIsPast(data.isPastEvent);
             setAttendanceConfirmError(null);
             if (!data.isPastEvent || data.isSaved) {
                 setIsReviewModalOpen(true);
@@ -246,7 +248,6 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
             const payload = await response.json();
             if (!response.ok) throw new Error(payload.error || 'Failed to mark attendance');
             setIsSavedEvent(true);
-            setSavedEventIsPast(payload.isPastEvent);
             setShowAttendanceConfirmModal(false);
             setIsReviewModalOpen(true);
             router.refresh();

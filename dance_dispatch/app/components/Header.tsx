@@ -9,6 +9,7 @@ import { Bell, MapPin, Menu, MessageSquarePlus, Plus, Search, X } from 'lucide-r
 import { supabase } from '@/lib/supabase/client';
 import { SubmitEventButton } from './SubmitEvent/SubmitEventButton';
 import Thumbnail from './Thumbnail';
+import { MobileBackButton } from './MobileBackButton';
 
 type NotificationItem = {
     id: string;
@@ -50,7 +51,7 @@ function CityPicker() {
                     setCity(event.target.value);
                     window.localStorage.setItem('dance-dispatch-city', event.target.value);
                 }}
-                className="w-16 min-w-0 truncate cursor-pointer appearance-none bg-transparent font-medium text-text outline-none sm:w-auto sm:max-w-[8.5rem]"
+                className="w-12 min-w-0 truncate cursor-pointer appearance-none bg-transparent font-medium text-text outline-none sm:w-auto sm:max-w-[8.5rem]"
             >
                 {CITY_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
@@ -333,7 +334,8 @@ export function Header() {
     if (loading || !isHydrated) {
         return (
             <header className="site-header border-b border-border bg-[#0b0912] text-white">
-                <div className="container mx-auto flex h-16 items-center px-4">
+                <div className="container mx-auto flex h-16 items-center gap-2 px-4">
+                    <MobileBackButton />
                     <Link href="/" className="text-xl font-black uppercase tracking-tight">Dance<span className="text-fuchsia-400">Dispatch</span></Link>
                 </div>
             </header>
@@ -344,7 +346,8 @@ export function Header() {
         <>
             <header className="site-header sticky top-0 z-50 border-b border-white/5 bg-bg text-white shadow-lg">
                 <div className="container mx-auto flex min-h-16 items-center gap-0 px-3 sm:gap-6 sm:px-4">
-                    <Link href="/" className="flex shrink-0 items-center gap-2 rounded-lg px-1 py-1 text-xl font-bold tracking-tight hover:underline hover:underline-offset-4 sm:text-2xl">
+                    <MobileBackButton />
+                    <Link href="/" className="flex shrink-0 items-center gap-2 rounded-lg px-0 py-1 text-xl font-bold tracking-tight hover:underline hover:underline-offset-4 sm:px-1 sm:text-2xl">
                         <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full" aria-label="DanceDispatch logo">
                             <img src="/icons/icon_1.png" alt="" className="h-full w-full object-cover" />
                         </span>
@@ -364,21 +367,21 @@ export function Header() {
                             />
                         )}
                     </nav>
-                    <nav className="ml-auto flex items-center gap-1 text-white/70 sm:gap-2">
+                    <nav className="ml-auto flex items-center gap-0 text-white/70 sm:gap-2">
                         <CityPicker />
-                        <Link href="/search" className="rounded-full p-2 transition hover:bg-white/10 hover:text-white" aria-label="Search">
+                        <Link href="/search" className="rounded-full p-1.5 transition hover:bg-white/10 hover:text-white sm:p-2" aria-label="Search">
                             <Search className="h-5 w-5" />
                         </Link>
                         {session && (
                             <>
-                                <button type="button" onClick={handleNotificationClick} className="relative rounded-full p-2 transition hover:bg-white/10 hover:text-white" aria-label="Open notifications">
+                                <button type="button" onClick={handleNotificationClick} className="relative rounded-full p-1.5 transition hover:bg-white/10 hover:text-white sm:p-2" aria-label="Open notifications">
                                     <Bell className="h-5 w-5" />
                                     {unreadCount > 0 && <span className="absolute right-0 top-0 h-2 w-2 rounded-full bg-fuchsia-400" />}
                                 </button>
                                 <button type="button" onClick={handleFeedbackClick} className="hidden rounded-full p-2 transition hover:bg-white/10 hover:text-white md:block" aria-label="Send feedback">
                                     <MessageSquarePlus className="h-5 w-5" />
                                 </button>
-                                <span className="inline-flex rounded-full p-2 transition hover:bg-white/10">
+                                <span className="inline-flex rounded-full p-1.5 transition hover:bg-white/10 sm:p-2">
                                     <ThemeToggle />
                                 </span>
                                 <Link href='/profile' className="hidden items-center gap-2 rounded-full border border-white/10 pl-1 pr-3 transition hover:border-white/25 md:flex" aria-label="Open profile">
@@ -400,7 +403,7 @@ export function Header() {
                     
                         {!session && (
                             <>
-                            <span className="inline-flex rounded-full p-2 transition hover:bg-white/10">
+                            <span className="inline-flex rounded-full p-1.5 transition hover:bg-white/10 sm:p-2">
                                 <ThemeToggle />
                             </span>
                             <Link href="/auth/login" className="hidden rounded-full px-4 py-2 text-sm font-semibold transition hover:bg-white/10 md:block">Log in</Link>
@@ -410,7 +413,7 @@ export function Header() {
                         <button
                             type="button"
                             onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-                            className="rounded-full p-2 transition hover:bg-white/10 md:hidden"
+                            className="rounded-full p-1.5 transition hover:bg-white/10 sm:p-2 md:hidden"
                             aria-label="Open menu"
                             aria-expanded={isMobileMenuOpen}
                         >

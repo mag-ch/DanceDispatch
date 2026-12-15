@@ -103,11 +103,13 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
   const targetHref = event.notification.data?.href || "/notifications";
+  const targetUrl = new URL(targetHref, self.location.origin).href;
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if (client.url === targetHref && "focus" in client) {
+        if (client.url === targetUrl && "focus" in client) {
+          client.postMessage({ type: "dd-notification-entry" });
           return client.focus();
         }
       }

@@ -2,6 +2,7 @@
 import { createClient } from '@/lib/supabase/client';
 import { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { resetNavigationHistory } from '@/lib/navigation-history';
 
 interface AuthContextType {
     session: Session | null;
@@ -87,8 +88,10 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
         const supabase = createClient();
 
         const checkSession = async () => {
+            let userId: string | null = null;
             try {
                 const bootstrappedSession = await getBootstrappedSession();
+                userId = bootstrappedSession?.user.id ?? null;
                 setSession(bootstrappedSession);
             } catch (error) {
                 const message = error instanceof Error ? error.message : 'unknown error';
@@ -100,6 +103,11 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
 
             try {
                 const { data } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => {
+                    const nextUserId = session?.user.id ?? null;
+                    if (nextUserId !== userId) {
+                        resetNavigationHistory(nextUserId === null);
+                        userId = nextUserId;
+                    }
                     setSession(session);
                 });
 

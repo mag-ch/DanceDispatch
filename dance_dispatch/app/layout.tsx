@@ -5,6 +5,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "../app/globals.css";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { AuthContextProvider } from "./providers/AuthContext";
+import { NavigationHistoryProvider } from "./providers/NavigationHistory";
 import { Header } from "./components/Header";
 import { PWARegister } from "./components/PWARegister";
 import { PWAInstallPrompt } from "./components/PWAInstallPrompt";
@@ -64,6 +65,7 @@ export default function RootLayout({
       >
         <ThemeProvider>
           <AuthContextProvider>
+            <NavigationHistoryProvider>
             <PWARegister />
             <PWAInstallPrompt />
             <PushNotificationPrompt />
@@ -72,6 +74,7 @@ export default function RootLayout({
               <Header />
             </Suspense>
             {children}
+            </NavigationHistoryProvider>
           </AuthContextProvider>
         </ThemeProvider>
       </body>

@@ -1,5 +1,8 @@
 import { getEvents, submitEvent } from '@/lib/utils_supabase_server';
 import { requireAuth } from '@/lib/auth-helpers';
+import { sendPushToUser } from '@/lib/push-notifications';
+
+const EVENT_SUBMISSION_NOTIFY_USER_ID = 'ba398812-06a0-4c48-9f15-0660d3af0047';
 
 export async function GET(request: Request) {
     try {
@@ -76,6 +79,17 @@ export async function POST(request: Request) {
                 status: 409,
                 headers: { 'Content-Type': 'application/json' },
             });
+        }
+
+        try {
+            await sendPushToUser(EVENT_SUBMISSION_NOTIFY_USER_ID, {
+                title: 'New event submitted',
+                body: `"${title}" was submitted and is pending review.`,
+                href: '/google-calendar',
+                tag: `event-submitted-${result.id}`,
+            });
+        } catch (pushError) {
+            console.error('Failed to send event submission push notification', pushError);
         }
 
         return new Response(JSON.stringify({ id: result.id }), {

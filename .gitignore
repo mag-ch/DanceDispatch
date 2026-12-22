@@ -1,4 +1,0 @@
-.vercel
-.env*.local
-src/json/*
-src/json/*

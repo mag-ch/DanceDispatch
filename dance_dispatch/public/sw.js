@@ -87,6 +87,7 @@ self.addEventListener("push", (event) => {
   const body = payload.body || "You have a new notification.";
   const href = payload.href || "/notifications";
   const tag = payload.tag || "dance-dispatch";
+  const image = typeof payload.image === "string" ? payload.image.trim() : "";
 
   event.waitUntil(
     self.registration.showNotification(title, {
@@ -94,6 +95,7 @@ self.addEventListener("push", (event) => {
       tag,
       icon: "/icons/icon_1.png",
       badge: "/icons/icon_1.png",
+      ...(image ? { image } : {}),
       data: { href },
     })
   );

@@ -25,12 +25,11 @@ export default async function PushAnnouncementsPage() {
         location,
       }))}
       reviews={reviews
-        .filter((review) => review.id && (review.userId ?? review.user_id))
+        .filter((review) => review.id)
         .map((review) => ({
           id: String(review.id),
           eventName: review.eventName,
           username: review.username,
-          userId: String(review.userId ?? review.user_id),
           comment: review.mainComment ?? '',
         }))}
     />

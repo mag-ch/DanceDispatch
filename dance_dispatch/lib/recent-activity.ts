@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { getCachedEvents, getCachedHosts, getCachedVenues } from "@/lib/utils_supabase_server";
+import { getCurrentUserId } from "@/lib/auth-helpers";
+import { getCachedEvents, getCachedHosts, getCachedVenues, visibleAuthorId } from "@/lib/utils_supabase_server";
 import { isUpcoming } from "@/lib/date-utils";
 import { buildFollowedEventActivity } from "@/lib/followed-event-activity";
 import { isBeforeEventStart } from "@/lib/date-utils";
@@ -57,6 +58,8 @@ function uniqueIds(rows: any[] | null | undefined, key: string): string[] {
 
 export async function getRecentActivitySections(viewerUserId?: string, includeFollowedEvents = false): Promise<ActivitySections> {
   const supabase = await createClient();
+  // viewerUserId can come from the page address, so it does not prove who is looking.
+  const currentUserId = await getCurrentUserId();
   const now = new Date();
   const windowStart = new Date(now.getTime() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
   const windowEnd = new Date(now.getTime() + WINDOW_DAYS * 24 * 60 * 60 * 1000);
@@ -313,7 +316,7 @@ export async function getRecentActivitySections(viewerUserId?: string, includeFo
       eventId: String(parent.event_id),
       eventName: event?.title ?? 'Unknown Event',
       eventImageUrl: event?.imageurl || undefined,
-      userId: parent.user_id,
+      userId: visibleAuthorId(parent, currentUserId),
       username: parent.privacy_level === 'anonymous' ? 'Anonymous' : (usernameById.get(String(parent.user_id)) ?? 'Someone'),
       dateSubmitted: parent.created_at,
       isPreEvent: event ? isBeforeEventStart(event, parent.created_at) : false,

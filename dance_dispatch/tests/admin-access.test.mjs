@@ -63,3 +63,19 @@ test('authors can delete their own review and only admins can delete others', as
   assert.deepEqual(await deleteReview('member', 'other'), { status: 401, deleted: 0 });
   assert.deepEqual(await deleteReview('admin', 'other'), { status: 200, deleted: 2 });
 });
+
+test('the calendar review tools are limited to admins', async () => {
+  const load3 = (file) => load(file, {
+    'next/server': { NextResponse },
+    '@/lib/auth-helpers': { requireAuth: async () => ({ id: 'member' }) },
+    '@/lib/admin': { requireAdmin: async () => { throw new Error('Unauthorized - admin access required'); } },
+  });
+  const request = { url: 'https://example.test', json: async () => ({ eventId: '42' }) };
+  const approve = await load3('../app/api/google-calendar/exclude-event/route.ts');
+  const pending = await load3('../app/api/google-calendar/pending-events/route.ts');
+  const watch = await load3('../app/api/google-calendar/watch/route.ts');
+  const responses = await Promise.all([
+    approve.POST(request), approve.DELETE(request), pending.GET(), pending.DELETE(request), watch.POST(request),
+  ]);
+  assert.deepEqual(responses.map((response) => response.status), [401, 401, 401, 401, 401]);
+});

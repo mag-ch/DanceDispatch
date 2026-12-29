@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { requireAuth } from '@/lib/auth-helpers';
+import { requireAdmin } from '@/lib/admin';
 import { sendPushToUser } from '@/lib/push-notifications';
 import { revalidateCatalogCache } from '@/lib/utils_supabase_server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
@@ -18,7 +18,7 @@ function getSupabaseClient() {
 
 export async function POST(request: Request) {
   try {
-    await requireAuth();
+    await requireAdmin();
 
     const body = (await request.json()) as { eventId?: string };
     const eventId = String(body?.eventId || '').trim();
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    await requireAuth();
+    await requireAdmin();
 
     const body = (await request.json()) as { eventId?: string };
     const eventId = String(body?.eventId || '').trim();

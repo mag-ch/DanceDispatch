@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 
-import { requireAuth } from '@/lib/auth-helpers';
 import { requireAdmin } from '@/lib/admin';
 import { createServiceClient } from '@/lib/supabase/service';
 import { revalidateCatalogCache } from '@/lib/utils_supabase_server';
@@ -51,7 +50,7 @@ export async function DELETE(request: Request) {
 
 export async function GET() {
   try {
-    await requireAuth();
+    await requireAdmin();
 
     const supabase = getSupabaseClient();
     const pendingResult = await supabase

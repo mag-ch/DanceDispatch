@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 
-import { requireAuth } from '@/lib/auth-helpers';
+import { requireAdmin } from '@/lib/admin';
 import { createGoogleCalendarWatch } from '@/lib/google-calendar';
 
 export async function POST(request: Request) {
   try {
-    await requireAuth();
+    await requireAdmin();
 
     const body = (await request.json().catch(() => null)) as
       | {

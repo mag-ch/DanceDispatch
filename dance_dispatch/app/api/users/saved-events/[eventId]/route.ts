@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requireAuth } from '@/lib/auth-helpers';
 import { userSaveEvent } from '@/lib/utils_supabase_server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { awardPoints } from '@/lib/points';
 import { isPastStoredEvent } from '@/lib/event-attendance';
 
@@ -85,7 +86,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
         await userSaveEvent(String(eventData.id), user.id, saveToggle);
 
         if (saveToggle && !isPastEvent) {
-            await awardPoints(user.id, 'rsvp', String(eventData.id), supabase);
+            await awardPoints(user.id, 'rsvp', String(eventData.id), createServiceClient());
         }
 
         return NextResponse.json({ success: true, isPastEvent });

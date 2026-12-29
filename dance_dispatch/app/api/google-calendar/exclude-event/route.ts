@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { requireAdmin } from '@/lib/admin';
+import { awardPoints } from '@/lib/points';
 import { sendPushToUser } from '@/lib/push-notifications';
 import { revalidateCatalogCache } from '@/lib/utils_supabase_server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
@@ -55,6 +56,9 @@ export async function POST(request: Request) {
     const submitterId = pendingRow?.created_by as string | null | undefined;
 
     if (submitterId) {
+      const awardError = await awardPoints(submitterId, 'submit_event', eventId, supabase);
+      if (awardError) console.error('Failed to award points for approved event:', awardError);
+
       const { data: eventRow } = await supabase
         .from('Events')
         .select('title')

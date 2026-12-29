@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth-helpers';
 import { createClient } from '@/lib/supabase/server';
-import { awardPoints, POINTS } from '@/lib/points';
+import { createServiceClient } from '@/lib/supabase/service';
+import { awardPoints } from '@/lib/points';
 
 /**
  * POST /api/referral
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
     }
 
     // Award the referrer — entity_id is the new user's id, unique constraint prevents double-awarding
-    await awardPoints(referrerId, 'referral', newUser.id, supabase);
+    await awardPoints(referrerId, 'referral', newUser.id, createServiceClient());
 
     return NextResponse.json({ success: true });
   } catch (error) {

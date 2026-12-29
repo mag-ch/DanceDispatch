@@ -5,6 +5,7 @@ import { sendReviewPushToFollowers } from '@/lib/push-notifications';
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/admin';
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { awardPoints } from '@/lib/points';
 
 export async function POST(
@@ -65,9 +66,9 @@ export async function POST(
             }
         }
 
-        const supabase = await createClient();
+        const serviceClient = createServiceClient();
         for (const { action, entityId } of awards.values()) {
-            const awardError = await awardPoints(user.id, action, entityId, supabase);
+            const awardError = await awardPoints(user.id, action, entityId, serviceClient);
             if (awardError) {
                 console.error(`Failed to award ${action} points:`, awardError);
             }

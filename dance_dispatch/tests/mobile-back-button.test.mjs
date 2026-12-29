@@ -7,10 +7,12 @@ import ts from 'typescript';
 
 test('mobile back button navigates back through browser history', async () => {
   let backCalls = 0;
+  let canGoBack = true;
   const modules = {
     'react/jsx-runtime': jsxRuntime,
     'lucide-react': { ArrowLeft: () => null },
     'next/navigation': { useRouter: () => ({ back: () => { backCalls += 1; } }) },
+    '@/app/providers/NavigationHistory': { useCanGoBack: () => canGoBack },
   };
   const source = await readFile(new URL('../app/components/MobileBackButton.tsx', import.meta.url), 'utf8');
   const code = ts.transpileModule(source, {
@@ -24,4 +26,7 @@ test('mobile back button navigates back through browser history', async () => {
   assert.match(button.props.className, /\bmd:hidden\b/);
   button.props.onClick();
   assert.equal(backCalls, 1);
+
+  canGoBack = false;
+  assert.equal(exports.MobileBackButton(), null);
 });

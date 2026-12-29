@@ -7,12 +7,13 @@ import ts from 'typescript';
 const owner = '00000000-0000-0000-0000-000000000001';
 const follower = '00000000-0000-0000-0000-000000000002';
 
-async function setup({ user = { id: owner }, followError = null, profileError = null, rows = [{ user_id: follower }, { user_id: follower }] } = {}) {
+async function setup({ user = { id: owner }, followError = null, profileError = null, rows = [{ user_id: follower }, { user_id: follower }], following = [] } = {}) {
   const calls = [];
   const supabase = {
     from(table) {
+      let selected;
       const query = {
-        select(value) { calls.push(['select', table, value]); return this; },
+        select(value) { selected = value; calls.push(['select', table, value]); return this; },
         delete() { calls.push(['delete', table]); return this; },
         eq(column, value) { calls.push(['eq', column, value]); return this; },
         order(column, options) { calls.push(['order', column, options]); return this; },
@@ -20,7 +21,7 @@ async function setup({ user = { id: owner }, followError = null, profileError = 
         then(resolve) {
           return Promise.resolve(table === 'profiles'
             ? { data: [{ id: follower, username: 'dancer' }], error: profileError }
-            : { data: rows, error: followError }).then(resolve);
+            : { data: selected === 'followed_id' ? following : rows, error: followError }).then(resolve);
         },
       };
       return query;
@@ -51,9 +52,15 @@ test('lists only the current user’s followers, deduplicated and named', async 
   const { calls, get } = await setup();
   const response = await get();
   assert.equal(response.status, 200);
-  assert.deepEqual(JSON.parse(JSON.stringify(response.body.users)), [{ id: follower, name: 'dancer' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(response.body.users)), [{ id: follower, name: 'dancer', isFollowing: false }]);
   assert.ok(calls.some(([method, column, value]) => method === 'eq' && column === 'followed_id' && value === owner));
   assert.deepEqual(JSON.parse(JSON.stringify(calls.find(([method]) => method === 'in'))), ['in', 'id', [follower]]);
+});
+
+test('marks followers the current user follows back', async () => {
+  const { get } = await setup({ following: [{ followed_id: follower }] });
+  const response = await get();
+  assert.equal(response.body.users[0].isFollowing, true);
 });
 
 test('removal is scoped to the current user and rejects invalid requests', async () => {

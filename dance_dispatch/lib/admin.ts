@@ -1,12 +1,20 @@
 import 'server-only';
 
 import { requireAuth } from '@/lib/auth-helpers';
+import { createServiceClient } from '@/lib/supabase/service';
 
+/** Admins are the accounts listed in the admin_users table. */
 export async function isAdmin(userId?: string | null): Promise<boolean> {
-    return Boolean(userId);
+    if (!userId) return false;
+    const { data, error } = await createServiceClient()
+        .from('admin_users')
+        .select('user_id')
+        .eq('user_id', userId)
+        .maybeSingle();
+    if (error) throw new Error(`Failed to check admin access: ${error.message}`);
+    return Boolean(data);
 }
 
-/** Temporary policy: every authenticated account passes the admin gate. */
 export async function requireAdmin() {
     const user = await requireAuth();
     if (!(await isAdmin(user.id))) {

@@ -1,5 +1,5 @@
 import { getHosts , createHost} from '@/lib/utils_supabase_server';
-import { requireAdmin } from '@/lib/admin';
+import { requireAuth } from '@/lib/auth-helpers';
 import { filterHostsByTypeAndGenres, normalizeHostType } from '@/lib/host-types';
 
 export async function GET(request: Request) {
@@ -47,7 +47,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireAdmin();
+    // Anyone signed in can add a host while submitting a party.
+    await requireAuth();
     const body = await request.json();
     const { name, host_type, genres } = body;
 

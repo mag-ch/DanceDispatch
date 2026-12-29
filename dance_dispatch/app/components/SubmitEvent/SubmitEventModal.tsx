@@ -10,6 +10,7 @@ import type { Event } from "@/lib/utils";
 import { HostSelector } from '@/app/components/HostSelector';
 import { getRecurrenceSummary } from '@/lib/recurrence-options';
 import { usePushNotifications } from '@/app/hooks/usePushNotifications';
+import { DuplicateEventsStep } from './DuplicateEventsStep';
 
 interface FormState {
     title: string;
@@ -91,6 +92,7 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [duplicateId, setDuplicateId] = useState<string | null>(null);
+    const [possibleDuplicates, setPossibleDuplicates] = useState<Event[]>([]);
     const [success, setSuccess] = useState(false);
     const [submittedEventId, setSubmittedEventId] = useState<string | null>(null);
     const [showPushPrompt, setShowPushPrompt] = useState(false);
@@ -211,11 +213,54 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
         }
     };
 
+    // A failed check must not block submission; the server still rejects exact duplicates.
+    const fetchPossibleDuplicates = async (): Promise<Event[]> => {
+        const params = new URLSearchParams({
+            title: form.title,
+            startdate: form.startdate,
+            starttime: form.starttime,
+        });
+        if (isAddingNewVenue) {
+            params.set('venueName', form.newVenueName.trim());
+            params.set('venueAddress', form.newVenueAddress.trim());
+        } else if (form.locationid) {
+            params.set('locationid', form.locationid);
+        }
+
+        try {
+            const response = await fetch(`/api/events/duplicates?${params}`);
+            if (!response.ok) throw new Error(`Duplicate check returned ${response.status}`);
+            return await response.json();
+        } catch (checkError) {
+            console.error('Failed to check for duplicate events', checkError);
+            return [];
+        }
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSubmitting(true);
         setError(null);
         setDuplicateId(null);
+
+        const matches = await fetchPossibleDuplicates();
+        if (matches.length > 0) {
+            setPossibleDuplicates(matches);
+            setIsSubmitting(false);
+            return;
+        }
+
+        await submitEventForm();
+    };
+
+    const viewExistingEvent = (eventId: string) => {
+        onClose();
+        router.push(`/events/${eventId}`);
+    };
+
+    const submitEventForm = async () => {
+        setPossibleDuplicates([]);
+        setIsSubmitting(true);
 
         const body: Record<string, unknown> = {
             title: form.title,
@@ -353,6 +398,13 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
                                 </button>
                             </div>
                         </section>
+                    ) : possibleDuplicates.length > 0 ? (
+                        <DuplicateEventsStep
+                            events={possibleDuplicates}
+                            onSelectExisting={viewExistingEvent}
+                            onContinue={() => void submitEventForm()}
+                            onEdit={() => setPossibleDuplicates([])}
+                        />
                     ) : (
                     <>
                     {success && (

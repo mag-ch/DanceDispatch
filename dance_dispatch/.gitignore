@@ -46,3 +46,7 @@ dj_profile_generate.ts
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+node_modules/*
+review_llm/*
+supabase/*

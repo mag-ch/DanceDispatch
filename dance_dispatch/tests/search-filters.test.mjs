@@ -12,7 +12,7 @@ async function load(file, modules, globals = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const exports = {};
-  runInNewContext(code, { exports, require: (id) => modules[id], URLSearchParams, Date, Map, console, ...globals });
+  runInNewContext(code, { exports, require: (id) => modules[id], URLSearchParams, Date, Intl, Map, console, ...globals });
   return exports;
 }
 
@@ -44,7 +44,7 @@ test('past and upcoming filters are disjoint, ordered, and do not mutate inputs'
     { id: 'ongoing', startdate: '2026-11-18', starttime: '18:00', enddate: '2026-11-18', endtime: '22:00' },
     { id: 'fallback', startdate: '2026-11-18', starttime: '23:00' },
   ];
-  const now = new Date(2026, 10, 18, 19, 0);
+  const now = new Date('2026-11-18T19:00:00-05:00');
   const ids = (items) => Array.from(items, (item) => item.id);
   assert.deepEqual(ids(filterEventsByTime(events, true, now)), ['past']);
   assert.deepEqual(ids(filterEventsByTime(events, false, now)), ['ongoing', 'fallback', 'soon', 'later']);

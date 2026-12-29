@@ -9,7 +9,7 @@ export function startOfWeek(date: Date): Date {
   return weekStart;
 }
 
-export function groupTrendingEvents<T extends { event: { startdate: string } }>(
+export function groupTrendingEvents<T extends { event: { startdate: string; enddate?: string | null } }>(
   items: T[],
   now: Date
 ): { today: T[]; tomorrow: T[]; laterThisWeek: T[]; nextWeek: T[]; upcoming: T[] } {
@@ -29,7 +29,11 @@ export function groupTrendingEvents<T extends { event: { startdate: string } }>(
   };
   items.forEach((item) => {
     const day = localDay(item.event.startdate).getTime();
-    if (day < todayStart.getTime()) return;
+    if (day < todayStart.getTime()) {
+      // A party that started last night and runs past midnight still belongs under Today.
+      if (item.event.enddate && localDay(item.event.enddate) >= todayStart) groups.today.push(item);
+      return;
+    }
     if (day < tomorrowStart.getTime()) groups.today.push(item);
     else if (day < dayAfterTomorrow.getTime()) groups.tomorrow.push(item);
     else if (day < weekEnd.getTime()) groups.laterThisWeek.push(item);

@@ -3,6 +3,7 @@ import 'server-only';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { getCachedEvents, getCachedVenues } from '@/lib/utils_supabase_server';
+import { eventEndInstant, eventStartInstant } from '@/lib/date-utils';
 import { getVenueCoordinates } from '@/lib/venue-geo';
 import { sendPushToUser } from '@/lib/push-notifications';
 import type { Event } from '@/lib/utils';
@@ -53,8 +54,8 @@ function distanceInMeters(lat1: number, lng1: number, lat2: number, lng2: number
 }
 
 function getEventWindow(event: Event): { start: Date; end: Date } {
-  const start = new Date(`${event.startdate}T${event.starttime}`);
-  const end = new Date(`${event.enddate}T${event.endtime}`);
+  const start = eventStartInstant(event);
+  const end = eventEndInstant(event);
   const graceMs = EVENT_WINDOW_GRACE_MINUTES * 60 * 1000;
 
   return { start: new Date(start.getTime() - graceMs), end: new Date(end.getTime() + graceMs) };

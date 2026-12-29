@@ -2,6 +2,7 @@
 
 import { ReactNode, useState } from "react";
 import type { Event } from "@/lib/utils";
+import { easternToday } from "@/lib/date-utils";
 import { groupTrendingEvents, localDay, startOfWeek } from "@/lib/trending-event-dates";
 
 const BASE_MISSION_FILTERS = ['All', 'Today', 'This Weekend', 'Free'] as const;
@@ -40,10 +41,10 @@ function eventMatchesMission(event: Event, filter: MissionFilter): boolean {
   if (filter === 'All') return true;
 
   const eventDay = localDay(event.startdate);
-  const today = new Date();
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const todayStart = localDay(easternToday());
 
-  if (filter === 'Today') return eventDay.getTime() === todayStart.getTime();
+  // Events are already limited to ones that haven't ended, so an earlier start means it's still going.
+  if (filter === 'Today') return eventDay <= todayStart;
 
   if (filter === 'This Weekend') {
     const daysUntilSaturday = (6 - todayStart.getDay() + 7) % 7;
@@ -91,7 +92,7 @@ export default function TrendingEventsClient({
     .filter(({ event }) => eventMatchesMission(event, filter));
   const [showUpcoming, setShowUpcoming] = useState(false);
 
-  const { today, tomorrow, laterThisWeek, nextWeek, upcoming } = groupTrendingEvents(visibleCards, new Date());
+  const { today, tomorrow, laterThisWeek, nextWeek, upcoming } = groupTrendingEvents(visibleCards, localDay(easternToday()));
 
   const upcomingWeeks = new Map<number, DatedItem[]>();
   upcoming.forEach((item) => {

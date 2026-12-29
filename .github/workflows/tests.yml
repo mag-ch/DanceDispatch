@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # The merge rule on main looks for this name, so renaming it means updating the rule too.
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: dance_dispatch
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dance_dispatch/package-lock.json
+      - run: npm ci
+        env:
+          # The unit tests never open a browser, so skip downloading one.
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+      - run: npm test

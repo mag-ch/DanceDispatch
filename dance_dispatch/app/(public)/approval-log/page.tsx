@@ -66,7 +66,7 @@ type PendingReviewResponse = {
   error?: string;
 };
 
-export default function GoogleCalendarAdminPage() {
+export default function ApprovalLogPage() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WatchResult | null>(null);
   const [activeExpirationMs, setActiveExpirationMs] = useState<number | null>(null);
@@ -108,7 +108,7 @@ export default function GoogleCalendarAdminPage() {
   useEffect(() => {
     const loadAdminData = async () => {
       try {
-        const pendingResponse = await fetch('/api/google-calendar/pending-events', {
+        const pendingResponse = await fetch('/api/approval-log/pending-events', {
           method: 'GET',
           cache: 'no-store',
         });
@@ -169,7 +169,7 @@ const approvePendingReviewEvent = async (eventId: string) => {
 
         const createdBy = pendingReviewItems.find((item) => item.eventId === eventId)?.createdBy;
 
-        const response = await fetch('/api/google-calendar/exclude-event', {
+        const response = await fetch('/api/approval-log/exclude-event', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ eventId, createdBy }),
@@ -202,7 +202,7 @@ const approvePendingReviewEvent = async (eventId: string) => {
     setPendingReviewError(null);
 
     try {
-      const deleteResponse = await fetch('/api/google-calendar/pending-events', {
+      const deleteResponse = await fetch('/api/approval-log/pending-events', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ eventId }),
@@ -242,7 +242,7 @@ const approvePendingReviewEvent = async (eventId: string) => {
             }
           : undefined;
 
-      const response = await fetch('/api/google-calendar/watch', {
+      const response = await fetch('/api/approval-log/watch', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -282,7 +282,7 @@ const approvePendingReviewEvent = async (eventId: string) => {
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-10">
-      <h1 className="text-2xl font-semibold text-text">Google Calendar Admin</h1>
+      <h1 className="text-2xl font-semibold text-text">Approval Log</h1>
       <p className="mt-2 text-sm text-muted">
         Register a Google Calendar watch channel that delivers webhook notifications to
         <span className="font-mono"> /google-calendar/events</span>.
@@ -310,9 +310,9 @@ const approvePendingReviewEvent = async (eventId: string) => {
       ) : null}
 
       <section className="mt-6">
-        <h2 className="text-sm font-semibold text-text">Pending Events For Manual Review</h2>
+        <h2 className="text-sm font-semibold text-text">Pending Approvals</h2>
         <p className="mt-1 text-xs text-muted">
-          Deleting a pending Google Calendar event permanently prevents it from being imported again.
+          Rejecting an item removes it from the pending approval list. Google Calendar imports rejected this way will not be imported again.
         </p>
         {pendingReviewError ? (
           <p className="mt-2 text-xs text-red-500">{pendingReviewError}</p>

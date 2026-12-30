@@ -109,7 +109,7 @@ async function routeSetup({ authenticated = true, result = true, error = null } 
     '@/lib/utils_supabase_server': { revalidateCatalogCache: () => calls.push(['revalidate']) },
     '@supabase/supabase-js': {},
   };
-  const route = await load('../app/api/google-calendar/pending-events/route.ts', modules);
+  const route = await load('../app/api/approval-log/pending-events/route.ts', modules);
   return { calls, request: (eventId) => route.DELETE({ json: async () => ({ eventId }) }) };
 }
 

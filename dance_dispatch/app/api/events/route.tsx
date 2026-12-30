@@ -85,7 +85,7 @@ export async function POST(request: Request) {
             await sendPushToUser(EVENT_SUBMISSION_NOTIFY_USER_ID, {
                 title: 'New event submitted',
                 body: `"${title}" was submitted and is pending review.`,
-                href: '/google-calendar',
+                href: '/approval-log',
                 tag: `event-submitted-${result.id}`,
             });
         } catch (pushError) {

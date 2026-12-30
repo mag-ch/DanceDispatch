@@ -2,54 +2,7 @@
 
 import Link from 'next/link';
 import { awardPoints } from '@/lib/points';
-import { useEffect, useMemo, useState } from 'react';
-
-const WATCH_EXPIRATION_KEY = 'google_calendar_watch_expiration_ms';
-const WATCH_CHANNEL_KEY = 'google_calendar_watch_channel';
-
-function parseExpirationToMs(value: string | number | null | undefined): number | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value < 1_000_000_000_000 ? value * 1000 : value;
-  }
-
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) {
-      return null;
-    }
-
-    const numeric = Number(trimmed);
-    if (Number.isFinite(numeric)) {
-      return numeric < 1_000_000_000_000 ? numeric * 1000 : numeric;
-    }
-
-    const dateMs = Date.parse(trimmed);
-    if (Number.isFinite(dateMs)) {
-      return dateMs;
-    }
-  }
-
-  return null;
-}
-
-type WatchResult = {
-  ok?: boolean;
-  watch?: {
-    id?: string;
-    resourceId?: string;
-    expiration?: string;
-  };
-  error?: string;
-};
-
-type WatchChannel = {
-  id: string;
-  resourceId: string;
-};
+import { useEffect, useState } from 'react';
 
 type PendingReviewItem = {
   eventId: string;
@@ -93,10 +46,6 @@ type EditRequest = {
 };
 
 export default function ApprovalLogPage() {
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<WatchResult | null>(null);
-  const [activeExpirationMs, setActiveExpirationMs] = useState<number | null>(null);
-  const [nowMs, setNowMs] = useState<number>(Date.now());
   const [pendingReviewItems, setPendingReviewItems] = useState<PendingReviewItem[]>([]);
   const [pendingReviewError, setPendingReviewError] = useState<string | null>(null);
   const [pendingApproveId, setPendingApproveId] = useState<string | null>(null);
@@ -110,36 +59,6 @@ export default function ApprovalLogPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [reviewingEdit, setReviewingEdit] = useState<string | null>(null);
   const [editConflict, setEditConflict] = useState<{ id: string; current: Record<string, unknown> } | null>(null);
-  useEffect(() => {
-    const raw = window.localStorage.getItem(WATCH_EXPIRATION_KEY);
-    const parsed = parseExpirationToMs(raw);
-    if (parsed && parsed > Date.now()) {
-      setActiveExpirationMs(parsed);
-    } else {
-      window.localStorage.removeItem(WATCH_EXPIRATION_KEY);
-      setActiveExpirationMs(null);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!activeExpirationMs) {
-      return;
-    }
-
-    const interval = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-
-    return () => window.clearInterval(interval);
-  }, [activeExpirationMs]);
-
-  const remainingMs = useMemo(() => {
-    if (!activeExpirationMs) {
-      return 0;
-    }
-    return Math.max(0, activeExpirationMs - nowMs);
-  }, [activeExpirationMs, nowMs]);
-
   useEffect(() => {
     const loadAdminData = async () => {
       try {
@@ -230,33 +149,6 @@ export default function ApprovalLogPage() {
     }
   };
 
-  const remainingText = useMemo(() => {
-    if (!activeExpirationMs || remainingMs <= 0) {
-      return null;
-    }
-
-    const totalSeconds = Math.floor(remainingMs / 1000);
-    const days = Math.floor(totalSeconds / 86400);
-    const hours = Math.floor((totalSeconds % 86400) / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    const parts: string[] = [];
-    if (days > 0) parts.push(`${days}d`);
-    if (days > 0 || hours > 0) parts.push(`${hours}h`);
-    if (days > 0 || hours > 0 || minutes > 0) parts.push(`${minutes}m`);
-    parts.push(`${seconds}s`);
-
-    return parts.join(' ');
-  }, [activeExpirationMs, remainingMs]);
-
-  useEffect(() => {
-    if (activeExpirationMs && activeExpirationMs <= nowMs) {
-      window.localStorage.removeItem(WATCH_EXPIRATION_KEY);
-      setActiveExpirationMs(null);
-    }
-  }, [activeExpirationMs, nowMs]);
-
 const approvePendingReviewEvent = async (eventId: string) => {
     if (!eventId || pendingApproveId || pendingDeleteId) return;
 
@@ -321,94 +213,12 @@ const approvePendingReviewEvent = async (eventId: string) => {
     }
   };
 
-  const registerWatch = async () => {
-    setLoading(true);
-    setResult(null);
-
-    try {
-      const previousChannelRaw = window.localStorage.getItem(WATCH_CHANNEL_KEY);
-      let previousChannelParsed: Partial<WatchChannel> | null = null;
-      if (previousChannelRaw) {
-        try {
-          previousChannelParsed = JSON.parse(previousChannelRaw) as Partial<WatchChannel>;
-        } catch {
-          previousChannelParsed = null;
-        }
-      }
-      const previousChannel =
-        previousChannelParsed?.id && previousChannelParsed?.resourceId
-          ? {
-              id: String(previousChannelParsed.id),
-              resourceId: String(previousChannelParsed.resourceId),
-            }
-          : undefined;
-
-      const response = await fetch('/api/approval-log/watch', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          previousChannel,
-        }),
-      });
-
-      const payload = (await response.json()) as WatchResult;
-      setResult(payload);
-
-      const expirationValue = payload.watch?.expiration;
-      const expirationMs = parseExpirationToMs(expirationValue);
-      if (expirationMs && expirationMs > Date.now()) {
-        window.localStorage.setItem(WATCH_EXPIRATION_KEY, String(expirationMs));
-        setActiveExpirationMs(expirationMs);
-      }
-
-      const channelId = payload.watch?.id;
-      const resourceId = payload.watch?.resourceId;
-      if (channelId && resourceId) {
-        window.localStorage.setItem(
-          WATCH_CHANNEL_KEY,
-          JSON.stringify({
-            id: channelId,
-            resourceId,
-          })
-        );
-      }
-    } catch {
-      setResult({ error: 'Request failed. Check your network and try again.' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <main className="mx-auto max-w-2xl px-4 py-10">
       <h1 className="text-2xl font-semibold text-text">Approval Log</h1>
       <p className="mt-2 text-sm text-muted">
-        Register a Google Calendar watch channel that delivers webhook notifications to
-        <span className="font-mono"> /google-calendar/events</span>.
+        Google Calendar is checked for new events every hour.
       </p>
-
-      {remainingText ? (
-        <div className="mt-4 rounded-md border border-default bg-surface p-3 text-sm text-text">
-          Active watch channel expires in <strong>{remainingText}</strong>
-        </div>
-      ) : null}
-
-      <button
-        type="button"
-        onClick={registerWatch}
-        disabled={loading}
-        className="mt-6 rounded-md border border-default bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {loading ? 'Registering watch...' : 'Register watch channel'}
-      </button>
-
-      {result ? (
-        <pre className="mt-6 overflow-auto rounded-md border border-default bg-surface p-4 text-xs text-text">
-          {JSON.stringify(result, null, 2)}
-        </pre>
-      ) : null}
 
       <div className="mt-6 flex gap-2" role="tablist" aria-label="Approval type">
         <button type="button" role="tab" aria-selected={activeTab === 'new'} onClick={() => setActiveTab('new')} className="rounded border border-default px-3 py-2 text-sm aria-selected:bg-accent-soft">New submissions</button>

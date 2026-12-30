@@ -52,3 +52,4 @@ review_llm/*
 supabase/*
 !supabase/edit_requests.sql
 !supabase/edit_request_relations.sql
+!supabase/google_calendar_sync_state.sql

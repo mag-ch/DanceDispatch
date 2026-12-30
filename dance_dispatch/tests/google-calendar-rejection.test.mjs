@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
-import path from 'node:path';
 import ts from 'typescript';
 
 async function load(file, modules, globals = {}) {
@@ -22,15 +21,25 @@ const event = {
 
 async function calendarSetup({ rejection = false, existing = false, rpcResult = 'inserted', rpcError = null, item = event } = {}) {
   const calls = [];
+  let syncToken = null;
   const supabase = {
     from(table) {
       return {
         select() { return this; },
         eq() { return this; },
         async maybeSingle() {
+          if (table === 'google_calendar_sync_state') {
+            return { data: syncToken ? { sync_token: syncToken } : null, error: null };
+          }
           if (table === 'rejected_calendar_events') return { data: rejection ? { google_cal_id: event.id } : null };
           if (table === 'Events') return { data: existing ? { id: 1 } : null };
           throw new Error(`Unexpected table ${table}`);
+        },
+        async upsert(row) {
+          if (table !== 'google_calendar_sync_state') throw new Error(`Unexpected upsert on ${table}`);
+          syncToken = row.sync_token;
+          calls.push(['syncToken', row.sync_token]);
+          return { error: null };
         },
       };
     },
@@ -39,12 +48,6 @@ async function calendarSetup({ rejection = false, existing = false, rpcResult = 
       return { data: rpcResult, error: rpcError };
     },
   };
-  const fs = {
-    async readFile() { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); },
-    async writeFile(file, value) { calls.push(['writeToken', value]); },
-    async mkdir() {},
-    async unlink() {},
-  };
   const fetch = async (url) => {
     calls.push(['fetch', url]);
     if (url.includes('oauth2.googleapis.com')) return { ok: true, json: async () => ({ access_token: 'token' }) };
@@ -52,11 +55,11 @@ async function calendarSetup({ rejection = false, existing = false, rpcResult = 
     return { ok: true, json: async () => item };
   };
   const calendar = await load('../lib/google-calendar.ts', {
-    'server-only': {}, 'node:fs/promises': fs, 'node:path': path,
+    'server-only': {},
     './supabase/service': { createServiceClient: () => supabase },
   }, {
     fetch,
-    process: { cwd: () => '.', env: {
+    process: { env: {
       GOOGLE_CALENDAR_CLIENT_ID: 'client', GOOGLE_CALENDAR_CLIENT_SECRET: 'secret',
       GOOGLE_CALENDAR_REFRESH_TOKEN: 'refresh', GOOGLE_CALENDAR_ID: 'calendar',
     } },
@@ -70,7 +73,8 @@ test('sync skips tombstones and preserves approved existing events', async () =>
     const result = await calendar.syncGoogleCalendarEventsToSupabase();
     assert.equal(result[field], 1);
     assert.equal(calls.filter(([kind]) => kind === 'rpc').length, 0);
-    assert.equal(calls.at(-1)[0], 'writeToken');
+    assert.equal(calls.at(-1)[0], 'syncToken');
+    assert.equal(calls.at(-1)[1], 'next-token');
   }
 });
 
@@ -79,11 +83,23 @@ test('sync handles a concurrent rejection and advances its token only on success
   const result = await racing.calendar.syncGoogleCalendarEventsToSupabase();
   assert.equal(result.skippedExcluded, 1);
   assert.equal('p_restore' in racing.calls.find(([kind]) => kind === 'rpc')[2], false);
-  assert.equal(racing.calls.at(-1)[0], 'writeToken');
+  assert.equal(racing.calls.at(-1)[0], 'syncToken');
 
   const failing = await calendarSetup({ rpcError: { message: 'pending insert failed' } });
   await assert.rejects(failing.calendar.syncGoogleCalendarEventsToSupabase(), /pending insert failed/);
-  assert.equal(failing.calls.some(([kind]) => kind === 'writeToken'), false);
+  assert.equal(failing.calls.some(([kind]) => kind === 'syncToken'), false);
+});
+
+test('calendar sync reuses the saved token for subsequent polling runs', async () => {
+  const { calendar, calls } = await calendarSetup();
+  await calendar.syncGoogleCalendarEventsToSupabase();
+  const secondRun = await calendar.syncGoogleCalendarEventsToSupabase();
+  const listRequests = calls
+    .filter(([kind, url]) => kind === 'fetch' && url.includes('/events?'))
+    .map(([, url]) => url);
+
+  assert.equal(secondRun.syncMode, 'incremental');
+  assert.match(listRequests[1], /syncToken=next-token/);
 });
 
 test('new calendar events are queued by the transactional import', async () => {

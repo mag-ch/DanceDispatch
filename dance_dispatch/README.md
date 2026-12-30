@@ -24,12 +24,16 @@ incorrect host-to-venue foreign key if present. Existing follows are retained.
 
 ## Google Calendar review
 
-Apply `supabase/rejected_calendar_events.sql` to the Supabase database before deploying
-the calendar review changes. The migration moves pending rows with no local `event_id`
+Apply `supabase/rejected_calendar_events.sql` and `supabase/google_calendar_sync_state.sql`
+to the Supabase database before deploying the calendar review and sync changes. The rejection
+migration moves pending rows with no local `event_id`
 and a nonblank Google Calendar ID into the rejection table, regardless of `exclude`.
 Rows without a Google ID are left untouched. Run the migration using a database role
 that can create tables and functions. Calendar sync and review require
 `SUPABASE_SERVICE_ROLE_KEY` on the server.
+Google Calendar is synced hourly by Vercel Cron. The deployment must have
+`CRON_SECRET` configured; Vercel sends it as a bearer token when invoking the sync endpoint.
+Hourly Vercel Cron schedules require a Pro plan; Hobby supports only daily schedules.
 
 Deleting a pending calendar event permanently prevents its reimport without changing
 Google Calendar. Manually submitted pending events without a Google ID are deleted normally.

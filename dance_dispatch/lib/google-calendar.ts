@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { createServiceClient } from './supabase/service';
 
 type GoogleOAuthTokenResponse = {
@@ -10,21 +8,6 @@ type GoogleOAuthTokenResponse = {
   scope: string;
   token_type: string;
 };
-
-type GoogleWatchResponse = {
-  kind?: string;
-  id?: string;
-  resourceId?: string;
-  resourceUri?: string;
-  expiration?: string;
-};
-
-type GoogleChannelReference = {
-  id: string;
-  resourceId: string;
-};
-
-let lastCreatedChannel: GoogleChannelReference | null = null;
 
 type GoogleCalendarEventDate = {
   date?: string;
@@ -75,9 +58,6 @@ export type GoogleCalendarSyncSummary = {
   changedEvents: GoogleCalendarChangedEvent[];
 };
 
-const GOOGLE_CALENDAR_SYNC_TOKEN_PATH = path.join(process.cwd(), 'instance', 'google-calendar-sync-token.txt');
-const GOOGLE_CALENDAR_WEBHOOK_PATH = '/google-calendar/events';
-
 function getRequiredEnv(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) {
@@ -86,62 +66,36 @@ function getRequiredEnv(name: string): string {
   return value;
 }
 
-async function readGoogleCalendarSyncToken(): Promise<string | null> {
-  try {
-    const token = await readFile(GOOGLE_CALENDAR_SYNC_TOKEN_PATH, 'utf8');
-    const trimmed = token.trim();
-    return trimmed || null;
-  } catch (error) {
-    const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : '';
-    if (code === 'ENOENT') {
-      return null;
-    }
-    throw error;
+async function readGoogleCalendarSyncToken(
+  supabase: ReturnType<typeof createServiceClient>
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('google_calendar_sync_state')
+    .select('sync_token')
+    .eq('id', 'calendar')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Failed to read Google Calendar sync token: ${error.message}`);
   }
+
+  return data?.sync_token || null;
 }
 
-async function writeGoogleCalendarSyncToken(token: string): Promise<void> {
-  await mkdir(path.dirname(GOOGLE_CALENDAR_SYNC_TOKEN_PATH), { recursive: true });
-  await writeFile(GOOGLE_CALENDAR_SYNC_TOKEN_PATH, token, 'utf8');
-}
-
-async function clearGoogleCalendarSyncToken(): Promise<void> {
-  try {
-    await unlink(GOOGLE_CALENDAR_SYNC_TOKEN_PATH);
-  } catch (error) {
-    const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : '';
-    if (code !== 'ENOENT') {
-      throw error;
-    }
-  }
-}
-
-export function getGoogleCalendarWebhookUrl(requestUrl?: string): string {
-  const configured = process.env.GOOGLE_CALENDAR_WEBHOOK_URL?.trim();
-  if (configured) {
-    const configuredUrl = new URL(configured);
-    if (configuredUrl.protocol !== 'https:') {
-      throw new Error('GOOGLE_CALENDAR_WEBHOOK_URL must use https://');
-    }
-    if (configuredUrl.pathname !== GOOGLE_CALENDAR_WEBHOOK_PATH) {
-      throw new Error(
-        `GOOGLE_CALENDAR_WEBHOOK_URL must point to ${GOOGLE_CALENDAR_WEBHOOK_PATH}, received ${configuredUrl.pathname}`
-      );
-    }
-    return configuredUrl.toString();
-  }
-
-  if (!requestUrl) {
-    throw new Error('Missing GOOGLE_CALENDAR_WEBHOOK_URL and request URL fallback');
-  }
-
-  const url = new URL(requestUrl);
-  if (url.protocol !== 'https:') {
-    throw new Error(
-      'Google Calendar webhooks require HTTPS. Set GOOGLE_CALENDAR_WEBHOOK_URL to your public https://.../google-calendar/events endpoint.'
+async function writeGoogleCalendarSyncToken(
+  supabase: ReturnType<typeof createServiceClient>,
+  token: string | null
+): Promise<void> {
+  const { error } = await supabase
+    .from('google_calendar_sync_state')
+    .upsert(
+      { id: 'calendar', sync_token: token, updated_at: new Date().toISOString() },
+      { onConflict: 'id' }
     );
+
+  if (error) {
+    throw new Error(`Failed to save Google Calendar sync token: ${error.message}`);
   }
-  return `${url.origin}${GOOGLE_CALENDAR_WEBHOOK_PATH}`;
 }
 
 export async function getGoogleCalendarAccessToken(): Promise<string> {
@@ -171,100 +125,6 @@ export async function getGoogleCalendarAccessToken(): Promise<string> {
   }
 
   return payload.access_token;
-}
-
-async function stopGoogleCalendarChannel(accessToken: string, channel: GoogleChannelReference): Promise<void> {
-  const response = await fetch('https://www.googleapis.com/calendar/v3/channels/stop', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      id: channel.id,
-      resourceId: channel.resourceId,
-    }),
-    cache: 'no-store',
-  });
-
-  if (response.ok) {
-    return;
-  }
-
-  const payload = (await response.json().catch(() => ({}))) as {
-    error?: { message?: string };
-  };
-
-  const message = (payload.error?.message || '').toLowerCase();
-  const ignorable = response.status === 404 || response.status === 410 || message.includes('not found');
-  if (ignorable) {
-    return;
-  }
-
-  throw new Error(payload.error?.message || 'Failed to stop previous Google Calendar watch channel');
-}
-
-function normalizeChannelRef(input?: Partial<GoogleChannelReference> | null): GoogleChannelReference | null {
-  const id = String(input?.id || '').trim();
-  const resourceId = String(input?.resourceId || '').trim();
-  if (!id || !resourceId) {
-    return null;
-  }
-
-  return { id, resourceId };
-}
-
-export async function createGoogleCalendarWatch(
-  requestUrl?: string,
-  previousChannel?: Partial<GoogleChannelReference> | null
-): Promise<GoogleWatchResponse> {
-  const accessToken = await getGoogleCalendarAccessToken();
-  const calendarId = getRequiredEnv('GOOGLE_CALENDAR_ID');
-  const webhookUrl = getGoogleCalendarWebhookUrl(requestUrl);
-  const channelToken = process.env.GOOGLE_CALENDAR_CHANNEL_TOKEN?.trim();
-  const channelId = process.env.GOOGLE_CALENDAR_CHANNEL_ID?.trim() || crypto.randomUUID();
-  const ttl = process.env.GOOGLE_CALENDAR_CHANNEL_TTL?.trim() || '604800';
-
-  const channelToStop = normalizeChannelRef(previousChannel) || lastCreatedChannel;
-  if (channelToStop && channelToStop.id !== channelId) {
-    await stopGoogleCalendarChannel(accessToken, channelToStop);
-  }
-
-  const body: Record<string, unknown> = {
-    id: channelId,
-    type: 'web_hook',
-    address: webhookUrl,
-    params: { ttl },
-  };
-
-  if (channelToken) {
-    body.token = channelToken;
-  }
-
-  const response = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/watch`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-      cache: 'no-store',
-    }
-  );
-
-  const payload = (await response.json()) as GoogleWatchResponse & { error?: { message?: string } };
-  if (!response.ok) {
-    throw new Error(payload.error?.message || 'Failed to create Google Calendar watch');
-  }
-
-  const createdRef = normalizeChannelRef({ id: payload.id, resourceId: payload.resourceId });
-  if (createdRef) {
-    lastCreatedChannel = createdRef;
-  }
-
-  return payload;
 }
 
 export function isValidGoogleChannelToken(headers: Headers): boolean {
@@ -437,10 +297,12 @@ async function getOrCreateHostIds(supabase: ReturnType<typeof createServiceClien
   return hostIds;
 }
 
-async function fetchGoogleCalendarEventsForSync(): Promise<GoogleCalendarFetchedEvents> {
+async function fetchGoogleCalendarEventsForSync(
+  supabase: ReturnType<typeof createServiceClient>
+): Promise<GoogleCalendarFetchedEvents> {
   const accessToken = await getGoogleCalendarAccessToken();
   const calendarId = getRequiredEnv('GOOGLE_CALENDAR_ID');
-  const existingSyncToken = await readGoogleCalendarSyncToken();
+  const existingSyncToken = await readGoogleCalendarSyncToken(supabase);
 
   const allItems: GoogleCalendarEventItem[] = [];
   let pageToken: string | undefined;
@@ -482,8 +344,8 @@ async function fetchGoogleCalendarEventsForSync(): Promise<GoogleCalendarFetched
 
     if (!response.ok) {
       if (response.status === 410 && existingSyncToken) {
-        await clearGoogleCalendarSyncToken();
-        return fetchGoogleCalendarEventsForSync();
+        await writeGoogleCalendarSyncToken(supabase, null);
+        return fetchGoogleCalendarEventsForSync(supabase);
       }
       throw new Error(payload.error?.message || 'Failed to fetch Google Calendar events');
     }
@@ -508,7 +370,7 @@ async function fetchGoogleCalendarEventsForSync(): Promise<GoogleCalendarFetched
 
 export async function syncGoogleCalendarEventsToSupabase(): Promise<GoogleCalendarSyncSummary> {
   const supabase = createServiceClient();
-  const fetched = await fetchGoogleCalendarEventsForSync();
+  const fetched = await fetchGoogleCalendarEventsForSync(supabase);
   const events = fetched.items;
 
   const summary: GoogleCalendarSyncSummary = {
@@ -554,7 +416,7 @@ export async function syncGoogleCalendarEventsToSupabase(): Promise<GoogleCalend
     }
   }
 
-  if (fetched.nextSyncToken) await writeGoogleCalendarSyncToken(fetched.nextSyncToken);
+  if (fetched.nextSyncToken) await writeGoogleCalendarSyncToken(supabase, fetched.nextSyncToken);
   return summary;
 }
 

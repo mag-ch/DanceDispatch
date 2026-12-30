@@ -50,3 +50,5 @@ next-env.d.ts
 node_modules/*
 review_llm/*
 supabase/*
+!supabase/edit_requests.sql
+!supabase/edit_request_relations.sql

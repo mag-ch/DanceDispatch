@@ -1,6 +1,7 @@
 import { Event } from '@/lib/utils';
 import { getAllFollowedVenues, getAllFollowedHosts, getAllFollowedUsers, getUserById, checkNewUserMissions, getUserReviews, getHosts } from '@/lib/utils_supabase_server';
 import { requireAuth } from '@/lib/auth-helpers';
+import { isApprovalAdmin } from '@/lib/approval-admin';
 import { getSavedEventsForUserServer, getTopBadgesForUsers, getUserPointsSummary } from '@/lib/server_utils';
 import { SearchResult } from '@/app/components/EventCard';
 import BadgeShowcase from './BadgeShowcase';
@@ -29,7 +30,7 @@ export default async function ProfilePage() {
     const userdata = await getUserById(user.id);
     const displayName = userdata?.full_name || userdata?.username || user.email || 'User';
     
-    const [followedVenues, favoriteDJs, followedUsers, upcomingEvents, pastEvents, userReviews, missionStatus, pointsSummary, hosts, eventComparisons, skippedEventComparisons] = await Promise.all([
+    const [followedVenues, favoriteDJs, followedUsers, upcomingEvents, pastEvents, userReviews, missionStatus, pointsSummary, hosts, eventComparisons, skippedEventComparisons, approvalAdmin] = await Promise.all([
         getAllFollowedVenues(user.id),
         getAllFollowedHosts(user.id),
         getAllFollowedUsers(user.id),
@@ -41,6 +42,7 @@ export default async function ProfilePage() {
         getHosts(),
         getAllEventComparisons(user.id),
         getAllSkippedEventComparisons(user.id),
+        isApprovalAdmin(user.id),
     ]);
 
     const followedUserBadgeMap = await getTopBadgesForUsers(
@@ -212,17 +214,23 @@ export default async function ProfilePage() {
                         usernameBadge={<BadgeShowcase userId={user.id} />} />
                     <NotificationSubscriptionToggle />
                 </section>
-                {user.id === PUSH_TEST_USER_ID && (
+                {(user.id === PUSH_TEST_USER_ID || approvalAdmin) && (
                     <div className="flex flex-col gap-3 self-start md:w-56 md:shrink-0">
+                        {user.id === PUSH_TEST_USER_ID && (
                         <Link href="/push-announcements" className="inline-flex items-center justify-center rounded border border-default px-3 py-2 text-center text-sm font-semibold text-text transition hover:border-accent">
                             Send push announcement
                         </Link>
+                        )}
+                        {approvalAdmin && (
                         <Link href="/approval-log" className="inline-flex items-center justify-center rounded border border-default px-3 py-2 text-center text-sm font-semibold text-text transition hover:border-accent">
                             Approval Log
                         </Link>
+                        )}
+                        {user.id === PUSH_TEST_USER_ID && (
                         <Link href="/event-banners" className="inline-flex items-center justify-center rounded border border-default px-3 py-2 text-center text-sm font-semibold text-text transition hover:border-accent">
                             Event banners
                         </Link>
+                        )}
                     </div>
                 )}
             </div>

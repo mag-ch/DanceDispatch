@@ -376,7 +376,7 @@ async function getOrCreateVenueId(
   }
 
   if (venueName) {
-    const byName = await supabase.from('Venues').select('id').eq('name', venueName).limit(1).maybeSingle();
+    const byName = await supabase.from('Venues').select('id').neq('status', 'rejected').eq('name', venueName).limit(1).maybeSingle();
     if (byName.error) throw new Error(`Failed to find venue: ${byName.error.message}`);
     if (byName.data?.id) {
       return String(byName.data.id);
@@ -384,7 +384,7 @@ async function getOrCreateVenueId(
   }
 
   if (venueAddress) {
-    const byAddress = await supabase.from('Venues').select('id').eq('address', venueAddress).limit(1).maybeSingle();
+    const byAddress = await supabase.from('Venues').select('id').neq('status', 'rejected').eq('address', venueAddress).limit(1).maybeSingle();
     if (byAddress.error) throw new Error(`Failed to find venue: ${byAddress.error.message}`);
     if (byAddress.data?.id) {
       return String(byAddress.data.id);
@@ -412,7 +412,7 @@ async function getOrCreateHostIds(supabase: ReturnType<typeof createServiceClien
   const hostIds: string[] = [];
 
   for (const hostName of hostNames) {
-    const existing = await supabase.from('Hosts').select('id').eq('name', hostName).limit(1).maybeSingle();
+    const existing = await supabase.from('Hosts').select('id').neq('status', 'rejected').eq('name', hostName).limit(1).maybeSingle();
     if (existing.error) throw new Error(`Failed to find host: ${existing.error.message}`);
     if (existing.data?.id) {
       hostIds.push(String(existing.data.id));

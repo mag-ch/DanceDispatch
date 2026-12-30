@@ -10,6 +10,7 @@ import OpenInMapsButton from '@/app/components/OpenInMapsButton';
 import { renderDescriptionWithLineBreaks } from '@/app/components/Components';
 import { isUpcoming } from '@/lib/date-utils';
 import CommunityMediaGallery from '@/app/components/CommunityMediaGallery';
+import PendingEditNotice from '@/app/components/PendingEditNotice';
 import { useAuth } from '@/app/providers/AuthContext';
 import type { Event, Venue } from '@/lib/utils';
 
@@ -49,8 +50,8 @@ function prettifyAttribute(attribute: string) {
 
 export default function VenuePage({ params }: { params: Promise<{ venueId: string }> }) {
     const { venueId } = use(params);
-    const { session, isAdmin } = useAuth();
-    const isAuthenticated = !!session && isAdmin;
+    const { session } = useAuth();
+    const isAuthenticated = !!session;
     const [pageData, setPageData] = useState<VenuePageData | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -66,6 +67,8 @@ export default function VenuePage({ params }: { params: Promise<{ venueId: strin
     const [deletedAttributeIds, setDeletedAttributeIds] = useState<number[]>([]);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [editNotice, setEditNotice] = useState<string | null>(null);
+    const [pendingRefreshKey, setPendingRefreshKey] = useState(0);
 
     useEffect(() => {
         let cancelled = false;
@@ -111,16 +114,42 @@ export default function VenuePage({ params }: { params: Promise<{ venueId: strin
         setSaving(true);
         setError(null);
         try {
+            const venue = pageData.venue;
+            const changes: Record<string, unknown> = {};
+            if (name.trim() !== (venue.name ?? '')) changes.name = name;
+            if (type.trim() !== (venue.type ?? '')) changes.type = type;
+            if (bio.trim() !== (venue.bio ?? '')) changes.bio = bio;
+            if (address.trim() !== (venue.address ?? '')) changes.address = address;
+            if (website.trim() !== (venue.website ?? '')) changes.website = website;
+            if (photoUrl.trim() !== (venue.photourls ?? '')) changes.photoUrl = photoUrl;
+            const changedAttributes = (items: EditableAttribute[]) => items.filter((item) => {
+                if (item.id === undefined) return true;
+                const original = pageData.venueAttributes.find((entry) => entry.id === item.id);
+                return !original || item.attribute.trim() !== original.attribute || String(item.value).trim() !== String(original.value);
+            });
+            const changedFreeform = changedAttributes(freeformAttributes);
+            const changedRatings = changedAttributes(starAttributes);
+            if (changedFreeform.length) changes.freeformAttributes = changedFreeform;
+            if (changedRatings.length) changes.starAttributes = changedRatings;
+            if (deletedAttributeIds.length) changes.deletedAttributeIds = deletedAttributeIds;
+            if (!Object.keys(changes).length) {
+                setEditing(false);
+                setEditNotice('No changes to submit.');
+                return;
+            }
             const response = await fetch(`/api/venues/${encodeURIComponent(pageData.venue.id)}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, type, bio, address, website, photoUrl, freeformAttributes, starAttributes, deletedAttributeIds }),
+                body: JSON.stringify(changes),
             });
             const data = await response.json().catch(() => null);
             if (!response.ok) throw new Error(data?.error ?? 'Failed to save venue details');
-            window.location.reload();
+            setEditing(false);
+            setEditNotice(data?.changed ? 'Changes submitted for approval.' : 'No changes to submit.');
+            if (data?.changed) setPendingRefreshKey((key) => key + 1);
         } catch (saveError) {
             setError(saveError instanceof Error ? saveError.message : 'Failed to save venue details');
+        } finally {
             setSaving(false);
         }
     };
@@ -157,6 +186,8 @@ export default function VenuePage({ params }: { params: Promise<{ venueId: strin
 
     return (
         <div className="min-h-screen bg-bg text-text">
+            {editNotice && <p role="status" className="mx-auto max-w-6xl px-4 pt-4 text-sm text-text">{editNotice}</p>}
+            <PendingEditNotice kind="venue" id={venueId} refreshKey={pendingRefreshKey} />
             {/* Image Gallery */}
             {<VenueImageGallery photourls={venue.photourls} venueName={venue.name} />}
 

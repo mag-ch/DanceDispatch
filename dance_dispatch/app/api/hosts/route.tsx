@@ -1,5 +1,5 @@
 import { getHosts , createHost} from '@/lib/utils_supabase_server';
-import { requireAdmin } from '@/lib/admin';
+import { requireAuth } from '@/lib/auth-helpers';
 import { filterHostsByTypeAndGenres, normalizeHostType } from '@/lib/host-types';
 
 export async function GET(request: Request) {
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireAdmin();
+    await requireAuth();
     const body = await request.json();
     const { name, host_type, genres } = body;
 
@@ -85,8 +85,9 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error('Error in POST /api/hosts:', error);
-    return new Response(JSON.stringify({ error: 'Failed to create host' }), {
-      status: 500,
+    const message = error instanceof Error ? error.message : 'Failed to create host';
+    return new Response(JSON.stringify({ error: message }), {
+      status: message.toLowerCase().includes('unauthorized') ? 401 : 500,
       headers: { 'Content-Type': 'application/json' },
     });
   }

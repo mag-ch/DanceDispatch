@@ -14,6 +14,7 @@ import { isUpcoming } from '@/lib/date-utils';
 import { HOST_TYPES, type HostType } from '@/lib/host-types';
 import { hostChipClass } from '@/app/components/HostChip';
 import CommunityMediaGallery from '@/app/components/CommunityMediaGallery';
+import PendingEditNotice from '@/app/components/PendingEditNotice';
 import Link from 'next/link';
 
 const chipPalette = [
@@ -54,8 +55,8 @@ export default function HostPage({ params }: { params: Promise<{ hostId: string 
     const [hostComments, setHostComments] = useState<any[]>([]);
     const [visibleCommentCount, setVisibleCommentCount] = useState(5);
 
-    const { session, isAdmin } = useAuth();
-    const isAuthenticated = !!session && isAdmin;
+    const { session } = useAuth();
+    const isAuthenticated = !!session;
 
     const [editing, setEditing] = useState(false);
     const [editName, setEditName] = useState('');
@@ -64,6 +65,8 @@ export default function HostPage({ params }: { params: Promise<{ hostId: string 
     const [editGenre, setEditGenre] = useState('');
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const [editNotice, setEditNotice] = useState<string | null>(null);
+    const [pendingRefreshKey, setPendingRefreshKey] = useState(0);
     const [mediaType, setMediaType] = useState('soundcloud');
     const [mediaLink, setMediaLink] = useState('');
     const [mediaEmbedCode, setMediaEmbedCode] = useState('');
@@ -101,7 +104,6 @@ export default function HostPage({ params }: { params: Promise<{ hostId: string 
             throw new Error(data?.error ?? 'Failed to update media');
         }
 
-        setHostMedia((current) => current.map((media) => Number(media.id) === mediaId ? data : media));
         return data;
     };
 
@@ -118,24 +120,35 @@ export default function HostPage({ params }: { params: Promise<{ hostId: string 
                 throw new Error('Enter either a link or embed code for the media item.');
             }
 
+            const changes: Record<string, unknown> = {};
+            if (editName.trim() !== h.name) changes.name = editName;
+            if (editBio.trim() !== (h.bio ?? '')) changes.bio = editBio;
+            if (editHostType !== h.host_type) changes.host_type = editHostType;
+            if (JSON.stringify(genres) !== JSON.stringify(h.genres ?? [])) changes.genres = genres;
+            if (editingMediaId !== null) {
+                changes.mediaEdit = { mediaId: editingMediaId, link: pendingMediaLink, embed_code: pendingMediaEmbedCode };
+            }
+            if (Object.keys(changes).length === 0) {
+                setEditing(false);
+                setEditNotice('No changes to submit.');
+                return;
+            }
             const res = await fetch(`/api/hosts/${hostId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: editName, bio: editBio, host_type: editHostType, genres }),
+                body: JSON.stringify(changes),
             });
+            const data = await res.json().catch(() => null);
             if (!res.ok) {
-                const err = await res.json();
-                setSaveError(err.error ?? 'Failed to save' + err.error.message);
-                return;
+                throw new Error(data?.error ?? 'Failed to submit changes');
             }
 
             if (editingMediaId !== null) {
-                await saveMediaChanges(editingMediaId, pendingMediaLink, pendingMediaEmbedCode);
                 cancelEditingMedia();
             }
-
-            setHost({ ...h, name: editName, bio: editBio, host_type: editHostType, genres: genres });
             setEditing(false);
+            setEditNotice(data?.changed ? 'Changes submitted for approval.' : 'No changes to submit.');
+            if (data?.changed) setPendingRefreshKey((key) => key + 1);
         } catch (error) {
             setSaveError(error instanceof Error ? error.message : 'Failed to save');
         } finally {
@@ -165,8 +178,9 @@ export default function HostPage({ params }: { params: Promise<{ hostId: string 
                 throw new Error(data?.error ?? 'Failed to update host image');
             }
 
-            setHost({ ...h, photoUrl: imageUrl });
-            window.location.reload();
+            const data = await response.json();
+            setEditNotice(data?.changed ? 'Image submitted for approval.' : 'No changes to submit.');
+            if (data?.changed) setPendingRefreshKey((key) => key + 1);
         } catch (error) {
             setSaveError(error instanceof Error ? error.message : 'Failed to update host image');
         }
@@ -210,9 +224,10 @@ export default function HostPage({ params }: { params: Promise<{ hostId: string 
                 throw new Error(data?.error ?? 'Failed to add media');
             }
 
-            setHostMedia((current) => [data, ...current]);
             setMediaLink('');
             setMediaEmbedCode('');
+            setEditNotice(data?.changed ? 'Media submitted for approval.' : 'No changes to submit.');
+            if (data?.changed) setPendingRefreshKey((key) => key + 1);
         } catch (error) {
             setMediaError(error instanceof Error ? error.message : 'Failed to add media');
         } finally {
@@ -237,7 +252,8 @@ export default function HostPage({ params }: { params: Promise<{ hostId: string 
                 throw new Error(payload?.error ?? 'Failed to delete media');
             }
 
-            setHostMedia((current) => current.filter((media) => Number(media.id) !== mediaId));
+            setEditNotice(payload?.changed ? 'Media removal submitted for approval.' : 'No changes to submit.');
+            if (payload?.changed) setPendingRefreshKey((key) => key + 1);
         } catch (error) {
             setMediaError(error instanceof Error ? error.message : 'Failed to delete media');
         } finally {
@@ -269,8 +285,10 @@ export default function HostPage({ params }: { params: Promise<{ hostId: string 
         setUpdatingMediaId(mediaId);
         setMediaError(null);
         try {
-            await saveMediaChanges(mediaId, link, embedCode);
+            const result = await saveMediaChanges(mediaId, link, embedCode);
             cancelEditingMedia();
+            setEditNotice(result?.changed ? 'Media changes submitted for approval.' : 'No changes to submit.');
+            if (result?.changed) setPendingRefreshKey((key) => key + 1);
         } catch (error) {
             setMediaError(error instanceof Error ? error.message : 'Failed to update media');
         } finally {
@@ -376,6 +394,8 @@ export default function HostPage({ params }: { params: Promise<{ hostId: string 
 
     return (
         <div className="min-h-screen bg-bg text-text">
+            {editNotice && <p role="status" className="mx-auto max-w-6xl px-4 pt-4 text-sm text-text">{editNotice}</p>}
+            <PendingEditNotice kind="host" id={hostId} refreshKey={pendingRefreshKey} />
             <div className="relative h-96 bg-bg">
                 <Image
                     src={h.photoUrl?.trim() || '/images/default_hosts.jpg'}

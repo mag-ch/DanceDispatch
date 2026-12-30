@@ -516,6 +516,7 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
 
                         {isAddingNewVenue && (
                             <div className="grid grid-cols-1 gap-4 rounded-lg border border-default p-3">
+                                <p className="text-sm text-muted">New venues require approval before the event can be approved.</p>
                                 <div>
                                     <label className="block text-sm font-medium text-text mb-1">
                                         New Venue Name <span className="text-red-500">*</span>

@@ -3,6 +3,7 @@ import 'server-only';
 import { unstable_cache, revalidateTag } from 'next/cache';
 import { isEventBannerType } from '@/lib/event-banners';
 import { createClient as createServerClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Event, EventReview, Host, HostExternalLink, ReviewActivityHighlight, ReviewReply, Venue } from '@/lib/utils';
 import { HostType, normalizeHostType } from '@/lib/host-types';
@@ -204,11 +205,11 @@ async function fetchCatalogFromSupabase(): Promise<CatalogData> {
   const [eventsRes, venuesRes, hostsRes, eventHostsRes] = await Promise.all([
     supabase
       .from('Events')
-      .select('id,title,start,end,location,description,price,flyer_url,external_url,google_cal_id,series_id,banner_type,banner_note')
+      .select('id,title,start,end,location,description,price,flyer_url,external_url,google_cal_id,series_id,host_override,banner_type,banner_note')
       .eq('cancelled', false)
       .order('start', { ascending: true }),
-    supabase.from('Venues').select('id,name,address,type,bio,image_url,external_url').order('name'),
-    supabase.from('Hosts').select('id,name,bio,image_url,host_type,genres').order('name'),
+    supabase.from('Venues').select('id,name,address,type,bio,image_url,external_url').eq('status', 'approve').order('name'),
+    supabase.from('Hosts').select('id,name,bio,image_url,host_type,genres').eq('status', 'approve').order('name'),
     supabase.from('event_hosts').select('event_id,host_id'),
   ]);
 
@@ -284,7 +285,7 @@ async function fetchCatalogFromSupabase(): Promise<CatalogData> {
     hostIdsByEventId.set(eventId, existing);
   }
 
-  // Recurring occurrences take their host from the series rather than event_hosts
+  // Recurring occurrences inherit their series host unless explicitly overridden.
   const seriesIds = [...new Set(eventRows.map((r: any) => r.series_id).filter(Boolean))];
   if (seriesIds.length > 0) {
     const { data: seriesRows, error: seriesError } = await supabase
@@ -299,7 +300,7 @@ async function fetchCatalogFromSupabase(): Promise<CatalogData> {
         .map((s: any) => [String(s.id), Number(s.host_id)] as const)
     );
     for (const row of eventRows as any[]) {
-      const seriesHostId = row.series_id ? hostIdBySeriesId.get(String(row.series_id)) : undefined;
+      const seriesHostId = row.series_id && !row.host_override ? hostIdBySeriesId.get(String(row.series_id)) : undefined;
       if (seriesHostId === undefined) continue;
       const existing = hostIdsByEventId.get(Number(row.id)) ?? [];
       if (!existing.includes(seriesHostId)) existing.push(seriesHostId);
@@ -1088,7 +1089,7 @@ export async function createHost(data: {
   host_type: HostType;
   genres: string[];
 }): Promise<any> {
-  const supabase = await createServerClient();
+  const supabase = createServiceClient();
 
   const { data: newHost, error } = await supabase
     .from('Hosts')
@@ -1598,9 +1599,11 @@ export async function submitEvent(input: SubmitEventInput): Promise<{ id: string
       throw new Error('Both new venue name and address are required');
     }
 
-    const { data: existingVenue, error: existingVenueError } = await supabase
+    const venueClient = createServiceClient();
+    const { data: existingVenue, error: existingVenueError } = await venueClient
       .from('Venues')
       .select('id')
+      .neq('status', 'rejected')
       .ilike('name', trimmedVenueName)
       .ilike('address', trimmedVenueAddress)
       .limit(1)
@@ -1614,7 +1617,7 @@ export async function submitEvent(input: SubmitEventInput): Promise<{ id: string
     if (existingVenue) {
       resolvedLocationId = String(existingVenue.id);
     } else {
-      const { data: createdVenue, error: createVenueError } = await supabase
+      const { data: createdVenue, error: createVenueError } = await venueClient
         .from('Venues')
         .insert({
           name: trimmedVenueName,

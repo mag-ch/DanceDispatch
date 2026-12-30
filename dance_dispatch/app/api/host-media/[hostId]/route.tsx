@@ -1,167 +1,70 @@
 import { getHostMedia } from '@/lib/utils_supabase_server';
-import { createClient } from '@/lib/supabase/server';
-import { requireAdmin } from '@/lib/admin';
-import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth-helpers';
+import { EditSubmissionError, editErrorResponse, getHostMediaForEdit, submitEditRequest } from '@/lib/edit-request-submission';
 
-export async function GET(
-    request: Request,
-    { params }: { params: Promise<{ hostId: string }> }
-) {
+type Context = { params: Promise<{ hostId: string }> };
+
+export async function GET(_request: Request, { params }: Context) {
     try {
         const { hostId } = await params;
-        const media = await getHostMedia(hostId);
-        
-        if (!media) {
-            return new Response(JSON.stringify({ error: `Media for ${hostId} not found` }), {
-                status: 404,
-                headers: { 'Content-Type': 'application/json' },
-            });
-        }
-        
-        return new Response(JSON.stringify(media), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-        });
+        return Response.json(await getHostMedia(hostId));
     } catch (error) {
-        return new Response(JSON.stringify({ error: 'Failed to fetch media' }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-        });
+        console.error('Failed to fetch host media', error);
+        return Response.json({ error: 'Failed to fetch media' }, { status: 500 });
     }
 }
 
-export async function POST(
-    request: Request,
-    { params }: { params: Promise<{ hostId: string }> }
-) {
+export async function POST(request: Request, { params }: Context) {
     try {
-        await requireAdmin();
+        const user = await requireAuth();
         const { hostId } = await params;
-        const body = await request.json();
-
-        const type = typeof body?.type === 'string' ? body.type.trim().toLowerCase() : '';
-        const link = typeof body?.link === 'string' ? body.link.trim() : '';
-        const embedCode = typeof body?.embed_code === 'string' ? body.embed_code.trim() : '';
-
-        if (!type) {
-            return NextResponse.json({ error: 'Media type is required' }, { status: 400 });
-        }
-
-        if (!link && !embedCode) {
-            return NextResponse.json({ error: 'Either link or embed_code is required' }, { status: 400 });
-        }
-
-        const supabase = await createClient();
-        const payload = {
-            host_id: Number(hostId),
-            type,
-            link: link || null,
-            embed_code: embedCode || null,
-        };
-
-        const { data, error } = await supabase
-            .from('host_media')
-            .insert(payload)
-            .select('id,host_id,type,link,embed_code')
-            .single();
-
-        if (error) {
-            console.error('Error inserting host media:', error);
-            return NextResponse.json({ error: 'Failed to create host media' }, { status: 500 });
-        }
-
-        return NextResponse.json(data, { status: 201 });
+        const body = await request.json() as { type?: unknown; link?: unknown; embed_code?: unknown };
+        const type = typeof body.type === 'string' ? body.type.trim().toLowerCase() : '';
+        const link = typeof body.link === 'string' ? body.link.trim() : '';
+        const embedCode = typeof body.embed_code === 'string' ? body.embed_code.trim() : '';
+        if (!type || (!link && !embedCode)) throw new EditSubmissionError('Media type and a link or embed code are required');
+        const current = await getHostMediaForEdit(hostId);
+        const proposed = [...current, { id: null, type, link: link || null, embed_code: embedCode || null }];
+        const result = await submitEditRequest('host', hostId, user.id, { _host_media: proposed }, { _host_media: current });
+        return Response.json(result, { status: result.changed ? 202 : 200 });
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to create host media';
-        const status = message.toLowerCase().includes('unauthorized') ? 401 : 500;
-        return NextResponse.json({ error: message }, { status });
+        return editErrorResponse(error);
     }
 }
 
-export async function DELETE(
-    request: Request,
-    { params }: { params: Promise<{ hostId: string }> }
-) {
+export async function DELETE(request: Request, { params }: Context) {
     try {
-        await requireAdmin();
-
+        const user = await requireAuth();
         const { hostId } = await params;
-        const parsedHostId = Number(hostId);
-        if (Number.isNaN(parsedHostId)) {
-            return NextResponse.json({ error: 'Invalid host id' }, { status: 400 });
-        }
-
-        const url = new URL(request.url);
-        const mediaIdRaw = url.searchParams.get('mediaId') ?? '';
-        const mediaId = Number(mediaIdRaw);
-        if (!mediaIdRaw || Number.isNaN(mediaId)) {
-            return NextResponse.json({ error: 'Invalid media id' }, { status: 400 });
-        }
-
-        const supabase = await createClient();
-        const { error } = await supabase
-            .from('host_media')
-            .delete()
-            .eq('id', mediaId)
-            .eq('host_id', parsedHostId);
-
-        if (error) {
-            console.error('Error deleting host media:', error);
-            return NextResponse.json({ error: 'Failed to delete host media' }, { status: 500 });
-        }
-
-        return NextResponse.json({ success: true }, { status: 200 });
+        const rawId = new URL(request.url).searchParams.get('mediaId');
+        if (!rawId || !/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(Number(rawId))) throw new EditSubmissionError('Invalid media ID');
+        const current = await getHostMediaForEdit(hostId);
+        const proposed = current.filter((item) => item.id !== Number(rawId));
+        if (proposed.length === current.length) throw new EditSubmissionError('Media not found', 404);
+        const result = await submitEditRequest('host', hostId, user.id, { _host_media: proposed }, { _host_media: current });
+        return Response.json(result, { status: result.changed ? 202 : 200 });
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to delete host media';
-        const lowered = message.toLowerCase();
-        const status = lowered.includes('unauthorized') ? 401 : 500;
-        return NextResponse.json({ error: message }, { status });
+        return editErrorResponse(error);
     }
 }
 
-export async function PATCH(
-    request: Request,
-    { params }: { params: Promise<{ hostId: string }> }
-) {
+export async function PATCH(request: Request, { params }: Context) {
     try {
-        await requireAdmin();
-
+        const user = await requireAuth();
         const { hostId } = await params;
-        const parsedHostId = Number(hostId);
-        if (Number.isNaN(parsedHostId)) {
-            return NextResponse.json({ error: 'Invalid host id' }, { status: 400 });
+        const body = await request.json() as { mediaId?: unknown; link?: unknown; embed_code?: unknown };
+        if (!Number.isSafeInteger(body.mediaId) || typeof body.link !== 'string' || typeof body.embed_code !== 'string') {
+            throw new EditSubmissionError('Invalid media edit');
         }
-
-        const body = await request.json();
-        const mediaId = Number(body?.mediaId);
-        const link = typeof body?.link === 'string' ? body.link.trim() : '';
-        const embedCode = typeof body?.embed_code === 'string' ? body.embed_code.trim() : '';
-
-        if (!Number.isInteger(mediaId)) {
-            return NextResponse.json({ error: 'Invalid media id' }, { status: 400 });
-        }
-        if (!link && !embedCode) {
-            return NextResponse.json({ error: 'Either link or embed_code is required' }, { status: 400 });
-        }
-
-        const supabase = await createClient();
-        const { data, error } = await supabase
-            .from('host_media')
-            .update({ link: link || null, embed_code: embedCode || null })
-            .eq('id', mediaId)
-            .eq('host_id', parsedHostId)
-            .select('id,host_id,type,link,embed_code')
-            .single();
-
-        if (error) {
-            console.error('Error updating host media:', error);
-            return NextResponse.json({ error: 'Failed to update host media' }, { status: 500 });
-        }
-
-        return NextResponse.json(data, { status: 200 });
+        const link = body.link.trim();
+        const embedCode = body.embed_code.trim();
+        if (!link && !embedCode) throw new EditSubmissionError('Either link or embed code is required');
+        const current = await getHostMediaForEdit(hostId);
+        if (!current.some((item) => item.id === body.mediaId)) throw new EditSubmissionError('Media not found', 404);
+        const proposed = current.map((item) => item.id === body.mediaId ? { ...item, link: link || null, embed_code: embedCode || null } : item);
+        const result = await submitEditRequest('host', hostId, user.id, { _host_media: proposed }, { _host_media: current });
+        return Response.json(result, { status: result.changed ? 202 : 200 });
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to update host media';
-        const status = message.toLowerCase().includes('unauthorized') ? 401 : 500;
-        return NextResponse.json({ error: message }, { status });
+        return editErrorResponse(error);
     }
 }

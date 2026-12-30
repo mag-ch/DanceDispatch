@@ -1,205 +1,80 @@
 import { getVenues } from '@/lib/utils_supabase_server';
-import { createClient } from '@/lib/supabase/server';
-import { requireAdmin } from '@/lib/admin';
-import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
+import { requireAuth } from '@/lib/auth-helpers';
+import { EditSubmissionError, editErrorResponse, getVenueAttributesForEdit, submitEditRequest, type VenueAttributeEdit } from '@/lib/edit-request-submission';
 
-export async function GET(
-    request: Request,
-    { params }: { params: Promise<{ venueId: string }> }
-) {
+type Context = { params: Promise<{ venueId: string }> };
+
+export async function GET(_request: Request, { params }: Context) {
     try {
         const { venueId } = await params;
-        const venues = await getVenues();
-        const venue = venues.find(v => v.id === venueId);        
-        if (!venue) {
-            return new Response(JSON.stringify({ error: 'Venue not found' }), {
-                status: 404,
-                headers: { 'Content-Type': 'application/json' },
-            });
-        }
-        
-        return new Response(JSON.stringify(venue), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-        });
+        const venue = (await getVenues()).find((item) => item.id === venueId);
+        return venue ? Response.json(venue) : Response.json({ error: 'Venue not found' }, { status: 404 });
     } catch (error) {
-        return new Response(JSON.stringify({ error: 'Failed to fetch venue' }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-        });
+        console.error('Failed to fetch venue', error);
+        return Response.json({ error: 'Failed to fetch venue' }, { status: 500 });
     }
 }
 
-export async function PATCH(
-    request: Request,
-    { params }: { params: Promise<{ venueId: string }> }
-) {
+export async function PATCH(request: Request, { params }: Context) {
     try {
-        await requireAdmin();
+        const user = await requireAuth();
         const { venueId } = await params;
-        const body = await request.json();
-        const { name, bio, address, type, photoUrl, website, freeformAttributes, starAttributes, deletedAttributeIds } = body;
-
+        const body = await request.json() as Record<string, unknown>;
         const updates: Record<string, unknown> = {};
-        if (typeof name === 'string') updates.name = name.trim();
-        if (typeof bio === 'string') updates.bio = bio.trim();
-        if (typeof address === 'string') updates.address = address.trim();
-        if (typeof type === 'string') updates.type = type.trim();
-        if (typeof website === 'string') updates.external_url = website.trim();
-        if (typeof photoUrl === 'string') updates.image_url = photoUrl.trim();
-
-        // New freeform attributes: only items WITHOUT an id
-        const freeformRows = Array.isArray(freeformAttributes)
-            ? freeformAttributes
-                .filter((item): item is { attribute: string; value: string } => (
-                    item?.id == null &&
-                    typeof item?.attribute === 'string' && typeof item?.value === 'string'
-                ))
-                .map((item) => ({
-                    venue_id: venueId,
-                    attribute: item.attribute.trim(),
-                    value: item.value.trim() as string | number,
-                    data_type: 'unique',
-                }))
-                .filter((item) => item.attribute && item.value)
-            : [];
-
-        // New star ratings: only items WITHOUT an id
-        const starRows = Array.isArray(starAttributes)
-            ? starAttributes
-                .filter((item): item is { attribute: string; value: number } => (
-                    item?.id == null &&
-                    typeof item?.attribute === 'string' && typeof item?.value === 'number'
-                ))
-                .map((item) => ({
-                    venue_id: venueId,
-                    attribute: item.attribute.trim(),
-                    value: item.value as string | number,
-                    data_type: 'rating',
-                }))
-                .filter((item) => item.attribute && Number.isInteger(item.value) && (item.value as number) >= 1 && (item.value as number) <= 5)
-            : [];
-
-        // Existing attributes (items WITH an id)
-        const attributeUpdates = [
-            ...(Array.isArray(freeformAttributes) ? freeformAttributes : []),
-            ...(Array.isArray(starAttributes) ? starAttributes : []),
-        ]
-            .filter((item): item is { id: number; attribute: string; value: string | number } => (
-                Number.isInteger(item?.id) && typeof item?.attribute === 'string' && (
-                    typeof item?.value === 'string' || typeof item?.value === 'number'
-                )
-            ))
-            .map((item) => ({
-                id: item.id,
-                attribute: item.attribute.trim(),
-                value: typeof item.value === 'string' ? item.value.trim() : item.value,
-            }))
-            .filter((item) => item.attribute && (
-                typeof item.value === 'string'
-                    ? item.value
-                    : Number.isInteger(item.value) && item.value >= 1 && item.value <= 5
-            ));
-
-        const attributeIdsToDelete = Array.isArray(deletedAttributeIds)
-            ? deletedAttributeIds.filter((id): id is number => Number.isInteger(id))
-            : [];
-
-        const newRows = [...freeformRows, ...starRows];
-
-        if (
-            Object.keys(updates).length === 0 &&
-            newRows.length === 0 &&
-            attributeUpdates.length === 0 &&
-            attributeIdsToDelete.length === 0
-        ) {
-            return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
-        }
-
-        const supabase = await createClient();
-
-        // 1. Venue fields
-        if (Object.keys(updates).length > 0) {
-            const { error, count } = await supabase
-                .from('Venues')
-                .update(updates, { count: 'exact' })
-                .eq('id', venueId);
-            if (error) {
-                console.error('Error updating venue:', error);
-                return NextResponse.json({ error: 'Failed to update venue' }, { status: 500 });
-            }
-            if (count === 0) {
-                return NextResponse.json({ error: 'Venue not found or not updateable' }, { status: 404 });
+        const fields: Record<string, string> = {
+            name: 'name', bio: 'bio', address: 'address', type: 'type',
+            website: 'external_url', photoUrl: 'image_url',
+        };
+        for (const [input, column] of Object.entries(fields)) {
+            if (body[input] !== undefined) {
+                if (typeof body[input] !== 'string') throw new EditSubmissionError(`Invalid ${input}`);
+                updates[column] = (body[input] as string).trim();
             }
         }
 
-        // 2. New attributes: if one already exists (same type + name), update it instead of inserting a duplicate
-        if (newRows.length > 0) {
-            const { data: existing, error: lookupError } = await supabase
-                .from('venue_attributes')
-                .select('id, attribute, data_type')
-                .eq('venue_id', venueId);
-            if (lookupError) {
-                console.error('Error looking up venue attributes:', lookupError);
-                return NextResponse.json({ error: 'Failed to check existing venue attributes' }, { status: 500 });
-            }
-
-            const keyOf = (dataType: string, attribute: string) => `${dataType}:${attribute.toLowerCase()}`;
-            const existingIds = new Map(
-                (existing ?? []).map((row) => [keyOf(row.data_type, row.attribute), row.id as number])
-            );
-
-            const rowsToInsert: typeof newRows = [];
-            for (const row of newRows) {
-                const existingId = existingIds.get(keyOf(row.data_type, row.attribute));
-                if (existingId !== undefined) {
-                    attributeUpdates.push({ id: existingId, attribute: row.attribute, value: row.value });
-                } else {
-                    rowsToInsert.push(row);
+        const freeform = body.freeformAttributes ?? [];
+        const ratings = body.starAttributes ?? [];
+        const deleted = body.deletedAttributeIds ?? [];
+        if (!Array.isArray(freeform) || !Array.isArray(ratings) || !Array.isArray(deleted)) {
+            throw new EditSubmissionError('Invalid venue attributes');
+        }
+        let expectedRelated: Record<string, unknown> | undefined;
+        if (freeform.length || ratings.length || deleted.length) {
+            const current = await getVenueAttributesForEdit(venueId);
+            let proposed: VenueAttributeEdit[] = current.map((item) => ({ ...item }));
+            for (const [items, dataType] of [[freeform, 'unique'], [ratings, 'rating']] as const) {
+                for (const raw of items) {
+                    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new EditSubmissionError('Invalid venue attribute');
+                    const item = raw as { id?: unknown; attribute?: unknown; value?: unknown };
+                    const attribute = typeof item.attribute === 'string' ? item.attribute.trim() : '';
+                    const value = typeof item.value === 'string' || typeof item.value === 'number' ? String(item.value).trim() : '';
+                    if (!attribute || !value || (dataType === 'rating' && !/^[1-5]$/.test(value))) {
+                        throw new EditSubmissionError('Invalid venue attribute');
+                    }
+                    let index = -1;
+                    if (item.id !== undefined) {
+                        if (!Number.isSafeInteger(item.id)) throw new EditSubmissionError('Invalid venue attribute ID');
+                        index = proposed.findIndex((entry) => entry.id === item.id && entry.data_type === dataType);
+                        if (index < 0) throw new EditSubmissionError('Venue attribute not found', 404);
+                    } else {
+                        index = proposed.findIndex((entry) => entry.data_type === dataType && entry.attribute.toLowerCase() === attribute.toLowerCase());
+                    }
+                    const updated: VenueAttributeEdit = { id: index < 0 ? null : proposed[index].id, attribute, value, data_type: dataType };
+                    if (index < 0) proposed.push(updated);
+                    else proposed[index] = updated;
                 }
             }
-
-            if (rowsToInsert.length > 0) {
-                const { error } = await supabase.from('venue_attributes').insert(rowsToInsert);
-                if (error) {
-                    console.error('Error adding venue attributes:', error);
-                    return NextResponse.json({ error: 'Failed to add venue attributes' }, { status: 500 });
-                }
+            for (const id of deleted) {
+                if (!Number.isSafeInteger(id) || !current.some((item) => item.id === id)) throw new EditSubmissionError('Invalid venue attribute ID');
             }
+            proposed = proposed.filter((item) => item.id === null || !deleted.includes(item.id));
+            expectedRelated = { _venue_attributes: current };
+            updates._venue_attributes = proposed;
         }
-
-        // 3. Update existing attributes (including matches found above)
-        for (const item of attributeUpdates) {
-            const { error } = await supabase
-                .from('venue_attributes')
-                .update({ attribute: item.attribute, value: item.value })
-                .eq('id', item.id)
-                .eq('venue_id', venueId);
-            if (error) {
-                console.error('Error updating venue attribute:', error);
-                return NextResponse.json({ error: 'Failed to update venue attribute' }, { status: 500 });
-            }
-        }
-
-        // 4. Deletes
-        if (attributeIdsToDelete.length > 0) {
-            const { error } = await supabase
-                .from('venue_attributes')
-                .delete()
-                .in('id', attributeIdsToDelete)
-                .eq('venue_id', venueId);
-            if (error) {
-                console.error('Error deleting venue attributes:', error);
-                return NextResponse.json({ error: 'Failed to delete venue attributes' }, { status: 500 });
-            }
-        }
-
-        revalidateTag('catalog', { expire: 0 });
-        return NextResponse.json({ success: true });
+        if (!Object.keys(updates).length) throw new EditSubmissionError('No valid fields to update');
+        const result = await submitEditRequest('venue', venueId, user.id, updates, expectedRelated);
+        return Response.json(result, { status: result.changed ? 202 : 200 });
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to update venue';
-        const status = message.toLowerCase().includes('unauthorized') ? 401 : 500;
-        return NextResponse.json({ error: message }, { status });
+        return editErrorResponse(error);
     }
 }

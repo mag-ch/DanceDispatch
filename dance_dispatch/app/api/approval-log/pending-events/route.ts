@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { requireAuth } from '@/lib/auth-helpers';
-import { requireAdmin } from '@/lib/admin';
+import { requireApprovalAdmin } from '@/lib/approval-admin';
 import { createServiceClient } from '@/lib/supabase/service';
 import { revalidateCatalogCache } from '@/lib/utils_supabase_server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
@@ -31,7 +30,7 @@ function getSupabaseClient() {
 
 export async function DELETE(request: Request) {
   try {
-    await requireAdmin();
+    await requireApprovalAdmin();
     const body = await request.json() as { eventId?: unknown };
     const eventId = typeof body.eventId === 'string' ? body.eventId : '';
     if (!/^[1-9]\d*$/.test(eventId)) {
@@ -51,7 +50,7 @@ export async function DELETE(request: Request) {
 
 export async function GET() {
   try {
-    await requireAuth();
+    await requireApprovalAdmin();
 
     const supabase = getSupabaseClient();
     const pendingResult = await supabase

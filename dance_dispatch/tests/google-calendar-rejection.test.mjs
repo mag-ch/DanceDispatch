@@ -7,7 +7,7 @@ import ts from 'typescript';
 
 async function load(file, modules, globals = {}) {
   const source = await readFile(new URL(file, import.meta.url), 'utf8');
-  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017, esModuleInterop: true } }).outputText;
   const exports = {};
   runInNewContext(code, {
     exports, require: (id) => modules[id], console, Error, URL, URLSearchParams, Date, Intl,
@@ -97,12 +97,239 @@ test('new calendar events are queued by the transactional import', async () => {
   assert.equal('p_restore' in rpc[2], false);
 });
 
+test('approval review requires membership in admin_users', async () => {
+  let member = false;
+  let databaseError = null;
+  const approval = await load('../lib/approval-admin.ts', {
+    'server-only': {},
+    '@/lib/auth-helpers': { requireAuth: async () => ({ id: 'user-1' }) },
+    '@/lib/supabase/service': { createServiceClient: () => ({
+      from(table) {
+        assert.equal(table, 'admin_users');
+        return {
+          select() { return this; },
+          eq(column, value) {
+            assert.equal(column, 'user_id');
+            assert.equal(value, 'user-1');
+            return this;
+          },
+          async maybeSingle() { return { data: member ? { user_id: 'user-1' } : null, error: databaseError }; },
+        };
+      },
+    }) },
+  });
+  await assert.rejects(approval.requireApprovalAdmin(), /Unauthorized/);
+  member = true;
+  assert.equal((await approval.requireApprovalAdmin()).id, 'user-1');
+  databaseError = new Error('database unavailable');
+  await assert.rejects(approval.requireApprovalAdmin(), /database unavailable/);
+});
+
+test('host and venue decisions invoke the service-role review function', async () => {
+  const calls = [];
+  let allowed = true;
+  let changed = true;
+  const route = await load('../app/api/approval-log/pending-entities/route.ts', {
+    'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
+    '@/lib/approval-admin': { requireApprovalAdmin: async () => {
+      if (!allowed) throw new Error('Unauthorized');
+      return { id: 'reviewer' };
+    } },
+    '@/lib/supabase/service': { createServiceClient: () => ({
+      rpc: async (name, args) => { calls.push([name, args.p_kind, args.p_id, args.p_reviewer_id, args.p_approve]); return { data: changed, error: null }; },
+    }) },
+    '@/lib/utils_supabase_server': { revalidateCatalogCache: () => calls.push(['revalidate']) },
+  });
+  const request = (body) => route.PATCH({ json: async () => body });
+  assert.equal((await request({ kind: 'venue', id: '2', approve: true })).status, 200);
+  assert.deepEqual(calls, [['review_pending_entity', 'venue', '2', 'reviewer', true], ['revalidate']]);
+  assert.equal((await request({ kind: 'event', id: '2', approve: true })).status, 400);
+  changed = false;
+  assert.equal((await request({ kind: 'host', id: '3', approve: false })).status, 409);
+  allowed = false;
+  assert.equal((await request({ kind: 'host', id: '3', approve: false })).status, 401);
+});
+
+test('edit conflicts are returned for explicit confirmation', async () => {
+  const calls = [];
+  const current = { 'item-1': { name: 'newer' }, 'item-2': null };
+  let blocked = false;
+  const route = await load('../app/api/approval-log/edit-requests/route.ts', {
+    'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
+    '@/lib/approval-admin': { requireApprovalAdmin: async () => ({ id: 'reviewer' }) },
+    '@/lib/supabase/service': { createServiceClient: () => ({
+      rpc: async (name, args) => {
+        calls.push([name, args.p_reviewer_id, args.p_expected_current]);
+        if (blocked) return { data: null, error: { code: 'P0001', message: 'event venue must be approved first' } };
+        return { data: args.p_expected_current ? { approved: true } : { conflict: true, current }, error: null };
+      },
+    }) },
+    '@/lib/utils_supabase_server': { revalidateCatalogCache: () => calls.push(['revalidate']) },
+  });
+  const id = '12345678-1234-1234-1234-123456789abc';
+  const request = (body) => route.PATCH({ json: async () => body });
+  const conflict = await request({ id, approve: true });
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(conflict.body.current, current);
+  assert.equal((await request({ id, approve: true, expectedCurrent: current })).status, 200);
+  assert.equal(calls[0][0], 'approve_edit_request');
+  assert.equal(calls[0][1], 'reviewer');
+  assert.equal(calls[0][2], null);
+  assert.deepEqual(calls[1][2], current);
+  assert.equal(calls[2][0], 'revalidate');
+  blocked = true;
+  const dependency = await request({ id, approve: true });
+  assert.equal(dependency.status, 409);
+  assert.equal(dependency.body.error, 'event venue must be approved first');
+});
+
+test('edit queue returns individual linked items for each request', async () => {
+  const items = [{ id: 'request', edit_request_items: [
+    { id: 'item', table_name: 'host_media', operation: 'delete', record_id: 7, changes: null, previous: { link: 'old' } },
+  ] }];
+  let selected = '';
+  const route = await load('../app/api/approval-log/edit-requests/route.ts', {
+    'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
+    '@/lib/approval-admin': { requireApprovalAdmin: async () => ({ id: 'reviewer' }) },
+    '@/lib/supabase/service': { createServiceClient: () => ({
+      from(table) {
+        assert.equal(table, 'edit_requests');
+        return {
+          select(value) { selected = value; return this; },
+          eq() { return this; },
+          async order() { return { data: items, error: null }; },
+        };
+      },
+    }) },
+    '@/lib/utils_supabase_server': {},
+  });
+  const response = await route.GET();
+  assert.equal(response.status, 200);
+  assert.match(selected, /edit_request_items\(id,table_name,operation,record_id,changes,previous\)/);
+  assert.equal(response.body.items, items);
+});
+
+test("pending edit lookup returns only the signed-in user's latest pending edit for the target", async () => {
+  const rows = [
+    { submitted_by: 'user', status: 'pending', venue_id: '1', submitted_at: '2026-01-01T00:00:00Z' },
+    { submitted_by: 'user', status: 'pending', venue_id: '1', submitted_at: '2026-02-01T00:00:00Z' },
+    { submitted_by: 'other', status: 'pending', venue_id: '1', submitted_at: '2026-03-01T00:00:00Z' },
+    { submitted_by: 'user', status: 'approved', venue_id: '1', submitted_at: '2026-04-01T00:00:00Z' },
+    { submitted_by: 'user', status: 'pending', host_id: '1', submitted_at: '2026-05-01T00:00:00Z' },
+  ];
+  let allowed = true;
+  let dbError = null;
+  let calls = 0;
+  const route = await load('../app/api/edit-requests/pending/route.ts', {
+    '@/lib/auth-helpers': { requireAuth: async () => {
+      if (!allowed) throw new Error('Unauthorized');
+      return { id: 'user' };
+    } },
+    '@/lib/edit-request-submission': {
+      validEditId: (value) => typeof value === 'string' && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)),
+    },
+    '@/lib/supabase/service': { createServiceClient: () => ({
+      from(table) {
+        calls++;
+        assert.equal(table, 'edit_requests');
+        let matches = rows.slice();
+        return {
+          select(columns) { assert.equal(columns, 'submitted_at'); return this; },
+          eq(column, value) { matches = matches.filter((row) => row[column] === value); return this; },
+          order(column, options) {
+            assert.equal(column, 'submitted_at');
+            assert.equal(options.ascending, false);
+            matches.sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
+            return this;
+          },
+          limit(count) { assert.equal(count, 1); matches = matches.slice(0, count); return this; },
+          async maybeSingle() { return { data: matches[0] ?? null, error: dbError }; },
+        };
+      },
+    }) },
+  }, { Response });
+  const get = (query) => route.GET({ url: `http://localhost/api/edit-requests/pending?${query}` });
+  const venue = await get('kind=venue&id=1');
+  assert.equal((await venue.json()).submittedAt, '2026-02-01T00:00:00Z');
+  assert.equal(venue.headers.get('cache-control'), 'private, no-store');
+  assert.equal((await (await get('kind=host&id=1')).json()).submittedAt, '2026-05-01T00:00:00Z');
+  assert.equal((await (await get('kind=venue&id=2')).json()).submittedAt, null);
+  assert.equal((await get('kind=event&id=1')).status, 400);
+  assert.equal((await get('kind=venue&id=0')).status, 400);
+  assert.equal(calls, 3);
+  allowed = false;
+  assert.equal((await get('kind=venue&id=1')).status, 401);
+  assert.equal(calls, 3);
+  allowed = true;
+  dbError = { message: 'database unavailable' };
+  const failed = await get('kind=venue&id=1');
+  assert.equal(failed.status, 500);
+  assert.equal((await failed.json()).error, 'database unavailable');
+});
+
+test('event edits submit scalar and host changes together without updating the live event', async () => {
+  const calls = [];
+  const submission = {
+    EditSubmissionError: class extends Error {},
+    validEditId: (value) => typeof value === 'string' && /^[1-9]\d*$/.test(value),
+    editErrorResponse: (error) => Response.json({ error: error.message }, { status: 400 }),
+    submitEditRequest: async (...args) => { calls.push(args); return { changed: true, id: 'request' }; },
+  };
+  const route = await load('../app/api/events/[eventId]/route.tsx', {
+    '@/lib/admin': {},
+    '@/lib/auth-helpers': { requireAuth: async () => ({ id: 'submitter' }) },
+    '@/lib/edit-request-submission': submission,
+    '@/lib/supabase/service': { createServiceClient: () => { throw new Error('Unexpected live mutation'); } },
+    '@/lib/utils_supabase_server': {},
+  }, { Response });
+  const response = await route.PATCH({ json: async () => ({ title: 'New title', hostIds: ['2', '3'] }) },
+    { params: Promise.resolve({ eventId: '4' }) });
+  assert.equal(response.status, 202);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'event');
+  assert.equal(calls[0][1], '4');
+  assert.equal(calls[0][2], 'submitter');
+  assert.equal(JSON.stringify(calls[0][3]), JSON.stringify({ title: 'New title', _event_hosts: [2, 3] }));
+});
+
+test('event approval checks dependencies through the service function', async () => {
+  const calls = [];
+  let blocked = true;
+  const client = {
+    rpc: async (name, args) => {
+      calls.push([name, args.p_event_id, args.p_reviewer_id]);
+      return { error: blocked ? { code: 'P0001', message: 'event venue must be approved first' } : null };
+    },
+    from: () => ({
+      select() { return this; },
+      eq() { return this; },
+      async maybeSingle() { return { data: null, error: null }; },
+    }),
+  };
+  const route = await load('../app/api/approval-log/exclude-event/route.ts', {
+    'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
+    '@/lib/approval-admin': { requireApprovalAdmin: async () => ({ id: 'reviewer' }) },
+    '@/lib/push-notifications': { sendPushToUser: async () => {} },
+    '@/lib/utils_supabase_server': { revalidateCatalogCache: () => calls.push(['revalidate']) },
+    '@supabase/supabase-js': { createClient: () => client },
+  }, { process: { env: { NEXT_PUBLIC_SUPABASE_URL: 'url', SUPABASE_SERVICE_ROLE_KEY: 'key' } } });
+  const request = () => route.POST({ json: async () => ({ eventId: '4' }) });
+  assert.equal((await request()).status, 409);
+  assert.equal(calls.length, 1);
+  blocked = false;
+  assert.equal((await request()).status, 200);
+  assert.deepEqual(calls, [
+    ['approve_pending_event', '4', 'reviewer'],
+    ['approve_pending_event', '4', 'reviewer'],
+    ['revalidate'],
+  ]);
+});
+
 async function routeSetup({ authenticated = true, result = true, error = null } = {}) {
   const calls = [];
   const modules = {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
-    '@/lib/admin': { requireAdmin: async () => { if (!authenticated) throw new Error('Unauthorized'); } },
-    '@/lib/auth-helpers': {},
+    '@/lib/approval-admin': { requireApprovalAdmin: async () => { if (!authenticated) throw new Error('Unauthorized'); } },
     '@/lib/supabase/service': { createServiceClient: () => ({
       rpc: async (name, args) => { calls.push([name, args.p_event_id]); return { data: result, error }; },
     }) },

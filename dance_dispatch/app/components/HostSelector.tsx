@@ -27,6 +27,7 @@ export function HostSelector({
     const [newHostType, setNewHostType] = useState<HostType>('DJ');
     const [newHostGenres, setNewHostGenres] = useState('');
     const [error, setError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
 
     useEffect(() => {
         let isMounted = true;
@@ -93,6 +94,7 @@ export function HostSelector({
 
         try {
             setError(null);
+            setNotice(null);
             const response = await fetch('/api/hosts', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -109,6 +111,7 @@ export function HostSelector({
             setNewHostType('DJ');
             setNewHostGenres('');
             setIsCreating(false);
+            setNotice(`${name} was submitted for approval and will not be public until approved.`);
         } catch (createError) {
             setError(createError instanceof Error ? createError.message : 'Failed to create host');
         }
@@ -231,6 +234,7 @@ export function HostSelector({
                 </div>
             )}
 
+            {notice && <p role="status" className="mt-3 text-sm text-muted">{notice}</p>}
             {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
         </div>
     );

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { requireAuth } from '@/lib/auth-helpers';
+import { requireApprovalAdmin } from '@/lib/approval-admin';
 import { sendPushToUser } from '@/lib/push-notifications';
 import { revalidateCatalogCache } from '@/lib/utils_supabase_server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
@@ -18,7 +18,7 @@ function getSupabaseClient() {
 
 export async function POST(request: Request) {
   try {
-    await requireAuth();
+    const reviewer = await requireApprovalAdmin();
 
     const body = (await request.json()) as { eventId?: string };
     const eventId = String(body?.eventId || '').trim();
@@ -29,20 +29,13 @@ export async function POST(request: Request) {
 
     const supabase = getSupabaseClient();
 
-    // Upsert a pending_events row with exclude=true so future syncs skip this event.
-    const { error } = await supabase.from('pending_events').upsert(
-      {
-        event_id: eventId,
-        exclude: true,
-      },
-      {
-        onConflict: 'event_id',
-        ignoreDuplicates: false,
-      }
-    );
+    const { error } = await supabase.rpc('approve_pending_event', {
+      p_event_id: eventId,
+      p_reviewer_id: reviewer.id,
+    });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: error.message }, { status: error.code === 'P0001' ? 409 : 500 });
     }
 
     revalidateCatalogCache();
@@ -87,7 +80,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    await requireAuth();
+    await requireApprovalAdmin();
 
     const body = (await request.json()) as { eventId?: string };
     const eventId = String(body?.eventId || '').trim();

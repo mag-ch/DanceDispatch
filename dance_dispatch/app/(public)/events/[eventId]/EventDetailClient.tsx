@@ -60,7 +60,7 @@ function formatCompactDate(value: string): string {
 
 
 export function EventDetailClient({ event, eventReviews, relatedEvents, venueAddress, submittedBy = null, showReviewModal = false, hostPreviousReviewsMap = new Map(), venuePreviousReviewsMap = new Map(), rsvpUsers = [] }: EventDetailClientProps) {
-    const { session, loading: authLoading, isAdmin } = useAuth();
+    const { session, loading: authLoading } = useAuth();
     const router = useRouter();
     const creditedSubmitter = submittedBy ?? {
         id: '6e4ebd27-9af5-4061-b049-e5e884091817',
@@ -141,6 +141,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
     const [isEditingEventDetails, setIsEditingEventDetails] = useState(false);
     const [isSavingEventDetails, setIsSavingEventDetails] = useState(false);
     const [eventDetailEditError, setEventDetailEditError] = useState<string | null>(null);
+    const [editNotice, setEditNotice] = useState<string | null>(null);
     const [eventDetailEditForm, setEventDetailEditForm] = useState({
         title: event.title ?? '',
         startdate: event.startdate ?? '',
@@ -340,17 +341,25 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
             setIsSavingEventDetails(true);
             setEventDetailEditError(null);
 
-            const payload: Record<string, string | number> = {
-                title: eventDetailEditForm.title.trim(),
-                start: eventDetailEditForm.startdate + 'T' + normalizeTimeInput(eventDetailEditForm.starttime),
-                end: eventDetailEditForm.enddate + 'T' + normalizeTimeInput(eventDetailEditForm.endtime),
-                description: eventDetailEditForm.description,
-                location: eventDetailEditForm.location.trim(),
-                externallink: eventDetailEditForm.externallink.trim(),
-            };
-
-            if (eventDetailEditForm.price !== '') {
-                payload.price = Number(eventDetailEditForm.price);
+            const payload: Record<string, string | number | null | string[]> = {};
+            if (eventDetailEditForm.title.trim() !== (event.title ?? '')) payload.title = eventDetailEditForm.title.trim();
+            if (eventDetailEditForm.startdate !== (event.startdate ?? '') || eventDetailEditForm.starttime !== (event.starttime?.slice(0, 5) ?? '')) {
+                payload.start = eventDetailEditForm.startdate + 'T' + normalizeTimeInput(eventDetailEditForm.starttime);
+            }
+            if (eventDetailEditForm.enddate !== (event.enddate ?? '') || eventDetailEditForm.endtime !== (event.endtime?.slice(0, 5) ?? '')) {
+                payload.end = eventDetailEditForm.enddate + 'T' + normalizeTimeInput(eventDetailEditForm.endtime);
+            }
+            if (eventDetailEditForm.description.trim() !== (event.description ?? '')) payload.description = eventDetailEditForm.description;
+            if (eventDetailEditForm.location.trim() !== (event.location ?? '')) payload.location = eventDetailEditForm.location.trim();
+            if (eventDetailEditForm.externallink.trim() !== (event.externallink ?? '')) payload.externallink = eventDetailEditForm.externallink.trim();
+            if (eventDetailEditForm.price !== (event.price?.toString() ?? '')) {
+                payload.price = eventDetailEditForm.price === '' ? null : Number(eventDetailEditForm.price);
+            }
+            if (hostSelectionChanged()) payload.hostIds = selectedHostIds;
+            if (Object.keys(payload).length === 0) {
+                setIsEditingEventDetails(false);
+                setEditNotice('No changes to submit.');
+                return;
             }
 
             const response = await fetch(`/api/events/${event.id}`, {
@@ -364,22 +373,8 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                 throw new Error(data?.error ?? 'Failed to update event');
             }
 
-            const hostIdsChanged = hostSelectionChanged();
-
-            if (hostIdsChanged) {
-                const hostResponse = await fetch(`/api/events/${event.id}`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ hostIds: selectedHostIds }),
-                });
-                const hostData = await hostResponse.json().catch(() => null);
-
-                if (!hostResponse.ok) {
-                    throw new Error(hostData?.error ?? 'Failed to update hosts');
-                }
-            }
-
-            reloadEventPage();
+            setIsEditingEventDetails(false);
+            setEditNotice(data?.changed ? 'Changes submitted for approval.' : 'No changes to submit.');
         } catch (error) {
             setEventDetailEditError(error instanceof Error ? error.message : 'Failed to update event');
         } finally {
@@ -388,7 +383,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
     };
 
     const handleHostEditorToggle = async () => {
-        if (!isAdmin) {
+        if (!session) {
             return;
         }
 
@@ -420,7 +415,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
             }
             setSelectedHostIds([]);
             setIsEditingHosts(false);
-            reloadEventPage();
+            setEditNotice(data?.changed ? 'Host changes submitted for approval.' : 'No changes to submit.');
         } catch (error) {
             setHostEditorError(error instanceof Error ? error.message : 'Failed to update hosts');
         } finally {
@@ -430,6 +425,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
 
     return (
         <div className="min-h-screen bg-bg">
+            {editNotice && <p role="status" className="mx-auto max-w-6xl px-4 pt-4 text-sm text-text">{editNotice}</p>}
             {/* Flyer Section */}
             <div className="relative w-full h-96 bg-bg group">
                 <button
@@ -457,9 +453,10 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ imageurl: url })
                             });
-                            if (response.ok) {
-                            reloadEventPage();
-                            }
+                            const data = await response.json().catch(() => null);
+                            setEditNotice(response.ok
+                                ? (data?.changed ? 'Image submitted for approval.' : 'No changes to submit.')
+                                : (data?.error ?? 'Failed to submit image'));
                         }
                     }}
                 >
@@ -675,7 +672,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                                 >
                                     {event.price != undefined ? (event.price == 0 ? 'Free RSVP' : `Buy Tickets - From $${event.price}`) : 'Buy Tickets'}
                                 </a>}
-                                {isAdmin && (
+                                {session && (
                                     <button
                                         type="button"
                                         className="px-4 py-2 rounded-lg font-semibold text-text border border-default hover:bg-accent transition"
@@ -800,11 +797,11 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                         )}
                       
                         {/* Hosts */}
-                        {(eventHosts.length > 0 || isAdmin) &&
+                        {(eventHosts.length > 0 || session) &&
                         ( <div className="bg-surface rounded-lg p-4 mb-6"> 
                             <div className="mb-4 flex items-center justify-between gap-4">
                                 <h2 className="text-2xl font-bold text-text">Hosted By</h2>
-                                {isAdmin && (
+                                {session && (
                                     <button
                                         type="button"
                                         className="rounded-lg border border-default px-4 py-2 text-sm font-semibold text-text transition hover-bg-accent-soft disabled:opacity-60"

@@ -66,6 +66,32 @@ type PendingReviewResponse = {
   error?: string;
 };
 
+type PendingEntity = {
+  id: number | string;
+  name: string;
+  host_type?: string;
+  genres?: string[];
+  address?: string | null;
+};
+
+type EditRequestItem = {
+  id: string;
+  table_name: string;
+  operation: 'insert' | 'update' | 'delete';
+  record_id: number | null;
+  changes: Record<string, unknown> | null;
+  previous: Record<string, unknown> | null;
+};
+
+type EditRequest = {
+  id: string;
+  event_id: number | null;
+  host_id: number | null;
+  venue_id: number | null;
+  edit_request_items: EditRequestItem[];
+  submitted_at: string;
+};
+
 export default function ApprovalLogPage() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WatchResult | null>(null);
@@ -75,6 +101,15 @@ export default function ApprovalLogPage() {
   const [pendingReviewError, setPendingReviewError] = useState<string | null>(null);
   const [pendingApproveId, setPendingApproveId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pendingHosts, setPendingHosts] = useState<PendingEntity[]>([]);
+  const [pendingVenues, setPendingVenues] = useState<PendingEntity[]>([]);
+  const [entityError, setEntityError] = useState<string | null>(null);
+  const [reviewingEntity, setReviewingEntity] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'new' | 'edits'>('new');
+  const [editRequests, setEditRequests] = useState<EditRequest[]>([]);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [reviewingEdit, setReviewingEdit] = useState<string | null>(null);
+  const [editConflict, setEditConflict] = useState<{ id: string; current: Record<string, unknown> } | null>(null);
   useEffect(() => {
     const raw = window.localStorage.getItem(WATCH_EXPIRATION_KEY);
     const parsed = parseExpirationToMs(raw);
@@ -108,12 +143,27 @@ export default function ApprovalLogPage() {
   useEffect(() => {
     const loadAdminData = async () => {
       try {
-        const pendingResponse = await fetch('/api/approval-log/pending-events', {
+        const [pendingResponse, entityResponse, editResponse] = await Promise.all([fetch('/api/approval-log/pending-events', {
           method: 'GET',
           cache: 'no-store',
-        });
+        }), fetch('/api/approval-log/pending-entities', { cache: 'no-store' }),
+        fetch('/api/approval-log/edit-requests', { cache: 'no-store' })]);
 
         const pendingPayload = (await pendingResponse.json()) as PendingReviewResponse;
+        const entityPayload = await entityResponse.json() as { hosts?: PendingEntity[]; venues?: PendingEntity[]; error?: string };
+        const editPayload = await editResponse.json() as { items?: EditRequest[]; error?: string };
+        if (!editResponse.ok) setEditError(editPayload.error || 'Failed to load edit requests');
+        else {
+          setEditError(null);
+          setEditRequests(editPayload.items ?? []);
+        }
+        if (!entityResponse.ok) {
+          setEntityError(entityPayload.error || 'Failed to load pending hosts and venues');
+        } else {
+          setEntityError(null);
+          setPendingHosts(entityPayload.hosts ?? []);
+          setPendingVenues(entityPayload.venues ?? []);
+        }
         if (!pendingResponse.ok) {
           setPendingReviewError(pendingPayload.error || 'Failed to load pending review items');
           return;
@@ -123,6 +173,8 @@ export default function ApprovalLogPage() {
         setPendingReviewItems(pendingPayload.items || []);
       } catch {
         setPendingReviewError('Failed to load pending review items');
+        setEntityError('Failed to load pending hosts and venues');
+        setEditError('Failed to load edit requests');
       }
     };
 
@@ -130,6 +182,53 @@ export default function ApprovalLogPage() {
     const interval = window.setInterval(loadAdminData, 5000);
     return () => window.clearInterval(interval);
   }, []);
+
+  const reviewEdit = async (id: string, approve: boolean, expectedCurrent?: Record<string, unknown>) => {
+    if (reviewingEdit) return;
+    setReviewingEdit(id);
+    setEditError(null);
+    try {
+      const response = await fetch('/api/approval-log/edit-requests', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, approve, expectedCurrent }),
+      });
+      const payload = await response.json() as { error?: string; conflict?: boolean; current?: Record<string, unknown> };
+      if (response.status === 409 && payload.conflict && payload.current) {
+        setEditConflict({ id, current: payload.current });
+        return;
+      }
+      if (!response.ok) throw new Error(payload.error || 'Failed to review edit');
+      setEditRequests((items) => items.filter((item) => item.id !== id));
+      setEditConflict(null);
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : 'Failed to review edit');
+    } finally {
+      setReviewingEdit(null);
+    }
+  };
+
+  const reviewEntity = async (kind: 'host' | 'venue', id: string, approve: boolean) => {
+    if (reviewingEntity) return;
+    setReviewingEntity(`${kind}:${id}`);
+    setEntityError(null);
+    try {
+      const response = await fetch('/api/approval-log/pending-entities', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, id, approve }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Failed to review item');
+      const update = (items: PendingEntity[]) => items.filter((item) => String(item.id) !== id);
+      if (kind === 'host') setPendingHosts(update);
+      else setPendingVenues(update);
+    } catch (error) {
+      setEntityError(error instanceof Error ? error.message : 'Failed to review item');
+    } finally {
+      setReviewingEntity(null);
+    }
+  };
 
   const remainingText = useMemo(() => {
     if (!activeExpirationMs || remainingMs <= 0) {
@@ -181,9 +280,11 @@ const approvePendingReviewEvent = async (eventId: string) => {
           return;
         }
         console.log(`Approved pending event ${eventId} created by ${createdBy}`);
-        const awardResult = await awardPoints(createdBy!, "submit_event", eventId);
-        if (awardResult) {
-          setPendingReviewError(awardResult.message || 'Failed to award points for approved event');
+        if (createdBy) {
+          const awardResult = await awardPoints(createdBy, "submit_event", eventId);
+          if (awardResult) {
+            setPendingReviewError(awardResult.message || 'Failed to award points for approved event');
+          }
         }
       }
       
@@ -309,7 +410,44 @@ const approvePendingReviewEvent = async (eventId: string) => {
         </pre>
       ) : null}
 
-      <section className="mt-6">
+      <div className="mt-6 flex gap-2" role="tablist" aria-label="Approval type">
+        <button type="button" role="tab" aria-selected={activeTab === 'new'} onClick={() => setActiveTab('new')} className="rounded border border-default px-3 py-2 text-sm aria-selected:bg-accent-soft">New submissions</button>
+        <button type="button" role="tab" aria-selected={activeTab === 'edits'} onClick={() => setActiveTab('edits')} className="rounded border border-default px-3 py-2 text-sm aria-selected:bg-accent-soft">Page edits</button>
+      </div>
+      {activeTab === 'edits' ? (
+        <section className="mt-4" role="tabpanel">
+          <h2 className="text-sm font-semibold text-text">Pending page edits</h2>
+          {editError ? <p className="mt-2 text-xs text-red-500">{editError}</p> : null}
+          {editRequests.length === 0 ? <p className="mt-2 text-sm text-muted">No pending edits.</p> : (
+            <ul className="mt-2 space-y-3">
+              {editRequests.map((item) => {
+                const kind = item.event_id !== null ? 'Event' : item.host_id !== null ? 'Host' : 'Venue';
+                const id = item.event_id ?? item.host_id ?? item.venue_id;
+                const conflict = editConflict?.id === item.id ? editConflict.current : null;
+                return (
+                  <li key={item.id} className="rounded-md border border-default bg-surface p-3 text-sm">
+                    <div className="font-semibold">{kind} #{id}</div>
+                    <div className="mt-1 text-xs text-muted">Submitted {new Date(item.submitted_at).toLocaleString()}</div>
+                    {item.edit_request_items.map((edit) => (
+                      <div key={edit.id} className="mt-2 break-words">
+                        <strong>{edit.table_name} &middot; {edit.operation}{edit.record_id !== null ? ` #${edit.record_id}` : ''}</strong>
+                        <div>Previous: {JSON.stringify(edit.previous)}</div>
+                        {conflict ? <div>Current: {JSON.stringify(conflict[edit.id])}</div> : null}
+                        <div>Proposed: {JSON.stringify(edit.changes)}</div>
+                      </div>
+                    ))}
+                    {conflict ? <p className="mt-2 text-red-500">The current values changed. Confirm to overwrite them.</p> : null}
+                    <div className="mt-3 flex gap-2">
+                      <button type="button" disabled={Boolean(reviewingEdit)} onClick={() => void reviewEdit(item.id, false)} className="rounded border border-default px-3 py-2 text-xs disabled:opacity-60">Reject</button>
+                      <button type="button" disabled={Boolean(reviewingEdit)} onClick={() => void reviewEdit(item.id, true, conflict ?? undefined)} className="rounded border border-default px-3 py-2 text-xs disabled:opacity-60">{conflict ? 'Confirm overwrite' : 'Approve'}</button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : <section className="mt-6" role="tabpanel">
         <h2 className="text-sm font-semibold text-text">Pending Approvals</h2>
         <p className="mt-1 text-xs text-muted">
           Rejecting an item removes it from the pending approval list. Google Calendar imports rejected this way will not be imported again.
@@ -317,6 +455,31 @@ const approvePendingReviewEvent = async (eventId: string) => {
         {pendingReviewError ? (
           <p className="mt-2 text-xs text-red-500">{pendingReviewError}</p>
         ) : null}
+        {entityError ? <p className="mt-2 text-xs text-red-500">{entityError}</p> : null}
+        {([
+          { kind: 'host' as const, label: 'New hosts', items: pendingHosts },
+          { kind: 'venue' as const, label: 'New venues', items: pendingVenues },
+        ]).map(({ kind, label, items }) => (
+          <div key={kind} className="mt-4 rounded-md border border-default bg-surface p-3">
+            <h3 className="text-sm font-semibold text-text">{label}</h3>
+            {items.length === 0 ? <p className="mt-2 text-xs text-muted">None pending.</p> : (
+              <ul className="mt-2 space-y-2">
+                {items.map((item) => (
+                  <li key={item.id} className="flex items-center gap-3 rounded border border-default/50 p-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium text-text">{item.name}</div>
+                      <div className="text-xs text-muted">
+                        {kind === 'host' ? [item.host_type, ...(item.genres ?? [])].filter(Boolean).join(' • ') : item.address}
+                      </div>
+                    </div>
+                    <button type="button" disabled={Boolean(reviewingEntity)} onClick={() => void reviewEntity(kind, String(item.id), false)} className="rounded-md border border-default px-3 py-2 text-xs disabled:opacity-60">Reject</button>
+                    <button type="button" disabled={Boolean(reviewingEntity)} onClick={() => void reviewEntity(kind, String(item.id), true)} className="rounded-md border border-default px-3 py-2 text-xs disabled:opacity-60">Approve</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
         <div className="mt-2 rounded-md border border-default bg-surface p-3">
           {pendingReviewItems.length === 0 ? (
             <p className="text-xs text-muted">No pending events for manual review.</p>
@@ -363,7 +526,7 @@ const approvePendingReviewEvent = async (eventId: string) => {
             </ul>
           )}
         </div>
-      </section>
+      </section>}
     </main>
   );
 }

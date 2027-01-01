@@ -187,8 +187,8 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({ isOpen, event, onClose
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-surface rounded-lg p-6 w-full max-w-[75vw] max-h-[75vh] flex flex-col shadow-lg">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6">
+            <div className="bg-surface rounded-lg p-6 w-full max-w-2xl max-h-[85dvh] flex flex-col shadow-lg">
                 {/* Header */}
                 <div className="flex justify-between items-center mb-2 flex-shrink-0">
                     <h2 className="text-2xl font-bold text-text">Leave a Review</h2>
@@ -201,7 +201,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({ isOpen, event, onClose
                 {/* Privacy */}
                 <div className="mb-2 pb-4 border-b flex-shrink-0">
                     <label className="block text-sm font-semibold text-text mb-3">Privacy Level</label>
-                    <div className="flex gap-4">
+                    <div className="flex flex-wrap gap-x-4 gap-y-2">
                         {(['public', 'private', 'anonymous'] as const).map((level) => (
                             <label key={level} className="flex items-center gap-2 cursor-pointer">
                                 <input type="radio" name="privacy" value={level} checked={privacyLevel === level} onChange={() => setPrivacyLevel(level)} className="w-4 h-4" />

@@ -571,7 +571,7 @@ export function Header() {
                     onClick={() => setIsNotificationModalOpen(false)}
                 >
                     <div
-                        className="w-full max-w-[75vw] max-h-[75vh] rounded-xl border border-default bg-surface p-4 shadow-2xl flex flex-col"
+                        className="w-full max-w-md max-h-[85dvh] rounded-xl border border-default bg-surface p-4 shadow-2xl flex flex-col"
                         onClick={(event) => event.stopPropagation()}
                         role="dialog"
                         aria-modal="true"
@@ -647,7 +647,7 @@ export function Header() {
                     onClick={() => setIsFeedbackModalOpen(false)}
                 >
                     <div
-                        className="w-full max-w-[75vw] max-h-[75vh] overflow-y-auto rounded-2xl border border-default bg-surface shadow-2xl"
+                        className="w-full max-w-3xl max-h-[85dvh] overflow-y-auto rounded-2xl border border-default bg-surface shadow-2xl"
                         onClick={(event) => event.stopPropagation()}
                         role="dialog"
                         aria-modal="true"

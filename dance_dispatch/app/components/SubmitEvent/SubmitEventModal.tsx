@@ -365,7 +365,7 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
                     <X size={20} />
                 </button>
 
-                <div className="p-6">
+                <div className="p-6 pt-12">
                     <h2 className="mb-4 text-2xl font-bold text-text">Submit an Event</h2>
 
                     {showPushPrompt ? (

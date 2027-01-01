@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createClient } from '@/lib/supabase/client';
 
 export const POINTS = {
   rsvp: 10,
@@ -20,17 +19,15 @@ export type PointsAction = keyof typeof POINTS;
  *
  * @param userId   The user earning the points.
  * @param action   The action type.
- * @param points   Override the default point value (e.g. share scales by recipient count).
  * @param entityId Optional ID of the related entity (event id, referred user id, etc.).
+ * @param client   The service client. Only the server records points.
  */
 export async function awardPoints(
   userId: string,
   action: PointsAction,
-  entityId?: string,
-  client?: { from: SupabaseClient['from']; rpc: SupabaseClient['rpc'] },
+  entityId: string | undefined,
+  supabase: { from: SupabaseClient['from']; rpc: SupabaseClient['rpc'] },
 ): Promise<Error | null> {
-  // Server routes must pass their cookie-aware client; the browser client has no session there.
-  const supabase = client ?? createClient();
   const { error } = await supabase.from('UserPoints').insert({
     user_id: userId,
     action,

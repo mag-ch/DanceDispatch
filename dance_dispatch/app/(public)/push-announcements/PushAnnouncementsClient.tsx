@@ -14,7 +14,7 @@ type AnnouncementEvent = {
   endtime: string;
   location?: string;
 };
-type AnnouncementReview = { id: string; eventName: string; username: string; userId: string; comment: string };
+type AnnouncementReview = { id: string; eventName: string; username: string; comment: string };
 type UserResult = { id: string; username: string; full_name: string | null };
 
 const modes: Array<{ id: Mode; label: string }> = [

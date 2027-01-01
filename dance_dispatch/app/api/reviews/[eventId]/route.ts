@@ -5,6 +5,7 @@ import { sendReviewPushToFollowers } from '@/lib/push-notifications';
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/admin';
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { awardPoints } from '@/lib/points';
 
 export async function POST(
@@ -65,9 +66,9 @@ export async function POST(
             }
         }
 
-        const supabase = await createClient();
+        const serviceClient = createServiceClient();
         for (const { action, entityId } of awards.values()) {
-            const awardError = await awardPoints(user.id, action, entityId, supabase);
+            const awardError = await awardPoints(user.id, action, entityId, serviceClient);
             if (awardError) {
                 console.error(`Failed to award ${action} points:`, awardError);
             }
@@ -94,14 +95,14 @@ export async function POST(
 }
 
 
-// DELETE /api/reviews/[eventId]?userId=... - admin moderation, removes all review rows
-// a user left for this event (mirrors the self-delete scope used by review owners).
+// DELETE /api/reviews/[eventId]?userId=... - removes all review rows a user left for this event.
+// Authors can remove their own; admins can remove anyone's.
 export async function DELETE(
     request: Request,
     { params }: { params: Promise<{ eventId: string }> }
 ) {
     try {
-        await requireAdmin();
+        const user = await requireAuth();
         const { eventId } = await params;
         const { searchParams } = new URL(request.url);
         const userId = searchParams.get('userId')?.trim() ?? '';
@@ -109,6 +110,7 @@ export async function DELETE(
         if (!userId) {
             return NextResponse.json({ error: 'userId is required' }, { status: 400 });
         }
+        if (userId !== user.id) await requireAdmin();
 
         const supabase = await createClient();
         const { error } = await supabase

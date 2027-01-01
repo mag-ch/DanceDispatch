@@ -2,6 +2,7 @@ import 'server-only';
 
 import { unstable_cache, revalidateTag } from 'next/cache';
 import { isEventBannerType } from '@/lib/event-banners';
+import { getCurrentUserId } from '@/lib/auth-helpers';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -455,13 +456,26 @@ export async function getEventByIdIncludingPending(eventId: string): Promise<Eve
   return events.find((event) => event.id === eventId) ?? null;
 }
 
+/** The author's id, left out of anonymous reviews unless the viewer wrote them. */
+export function visibleAuthorId(
+  row: { user_id: string; privacy_level: string },
+  viewerId: string | null
+): string | undefined {
+  return row.privacy_level === 'anonymous' && row.user_id !== viewerId ? undefined : row.user_id;
+}
+
 export async function getEventReviews(eventId: string): Promise<EventReview[]> {
   try {
     const supabase = await createServerClient();
-    const { data, error } = await supabase
+    const viewerId = await getCurrentUserId();
+    const reviewsQuery = supabase
       .from('Reviews')
       .select('id, event_id, user_id, privacy_level, created_at, entity_type, entity_id, rating, comment, ReviewMedia(storage_path)')
-      .eq('event_id', Number(eventId))
+      .eq('event_id', Number(eventId));
+    // Private reviews are only sent to their author.
+    const { data, error } = await (viewerId
+      ? reviewsQuery.or(`privacy_level.neq.private,user_id.eq.${viewerId}`)
+      : reviewsQuery.neq('privacy_level', 'private'))
       .order('created_at', { ascending: false });
 
     if (error) throw error;
@@ -508,7 +522,7 @@ export async function getEventReviews(eventId: string): Promise<EventReview[]> {
           id: String(row.id),
           eventName,
           eventId: String(row.event_id),
-          userId: row.user_id,
+          userId: visibleAuthorId(row, viewerId),
           username: row.privacy_level === 'anonymous' ? 'Anonymous' : (userMap.get(row.user_id) ?? row.user_id),
           dateSubmitted: row.created_at,
           isPreEvent: event ? isBeforeEventStart(event, row.created_at) : false,
@@ -661,6 +675,7 @@ export async function getUserReviews(userId: string, includeAnon: boolean): Prom
 export async function getPublicReviewFeed(limit: number = 60): Promise<EventReview[]> {
   try {
     const supabase = await createServerClient();
+    const viewerId = await getCurrentUserId();
     // Over-fetch rows since venue/host sub-reviews get grouped into fewer event-level cards.
     const { data, error } = await supabase
       .from('Reviews')
@@ -720,7 +735,7 @@ export async function getPublicReviewFeed(limit: number = 60): Promise<EventRevi
           eventName: eventMap.get(String(row.event_id)) ?? 'Unknown Event',
           eventId: String(row.event_id),
           eventImageUrl: eventImageMap.get(String(row.event_id)) || undefined,
-          userId: row.user_id,
+          userId: visibleAuthorId(row, viewerId),
           username: row.privacy_level === 'anonymous' ? 'Anonymous' : (usernameById.get(String(row.user_id)) ?? 'Someone'),
           dateSubmitted: row.created_at,
           isPreEvent: eventById.has(String(row.event_id))
@@ -951,6 +966,7 @@ export async function getHostPreviousEventReviews(hostId: string, eventId: strin
     const { data, error } = await supabase
       .from('Reviews')
       .select('event_id, user_id, privacy_level, rating, comment, created_at')
+      .neq('privacy_level', 'private')
       .in('event_id', hostEventIds)
       .eq('entity_type', 'host')
       .eq('entity_id', Number(hostId))
@@ -1028,6 +1044,7 @@ export async function getVenuePreviousEventReviews(venueId: string | number, eve
     const { data, error } = await supabase
       .from('Reviews')
       .select('event_id, user_id, privacy_level, rating, comment, created_at')
+      .neq('privacy_level', 'private')
       .in('event_id', venueEventIds)
       .eq('entity_type', 'venue')
       .eq('entity_id', normalizedVenueId)

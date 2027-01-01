@@ -54,6 +54,7 @@ async function setupRoute({ past = false, event = true, user = true } = {}) {
     '@/lib/auth-helpers': { requireAuth: async () => { if (!user) throw new Error('Unauthorized'); return { id: 'user' }; } },
     '@/lib/utils_supabase_server': { userSaveEvent: async (...args) => { calls.push(['save', ...args]); } },
     '@/lib/points': { awardPoints: async (...args) => { calls.push(['points', ...args.slice(0, 3)]); } },
+    '@/lib/supabase/service': { createServiceClient: () => ({}) },
     '@/lib/event-attendance': { isPastStoredEvent: () => past },
   }, { console: { error() {} } });
   const params = { params: Promise.resolve({ eventId: '42' }) };
@@ -95,6 +96,7 @@ test('a submitted event review still earns review points', async () => {
     '@/lib/admin': {},
     '@/lib/supabase/server': { createClient: async () => ({}) },
     '@/lib/points': { awardPoints: async (...args) => { calls.push(args.slice(0, 3)); return null; } },
+    '@/lib/supabase/service': { createServiceClient: () => ({}) },
   }, { Response, console: { log() {}, error() {} } });
   const response = await route.POST({
     json: async () => ({ content: [{ entityType: 'event', comment: 'Great event' }] }),

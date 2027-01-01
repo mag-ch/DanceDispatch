@@ -47,6 +47,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    // Anyone signed in can add a host while submitting a party.
     await requireAuth();
     const body = await request.json();
     const { name, host_type, genres } = body;

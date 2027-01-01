@@ -128,26 +128,22 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         const userId = session?.user?.id;
-        // if (!userId) {
-        //     setIsAdmin(false);
-        //     return;
-        // }
+        setIsAdmin(false);
+        if (!userId) return;
 
-        // let isMounted = true;
-        // fetch('/api/admin/me')
-        //     .then((response) => response.json())
-        //     .then((data) => {
-        //         if (isMounted) setIsAdmin(Boolean(data?.isAdmin));
-        //     })
-        //     .catch(() => {
-        //         if (isMounted) setIsAdmin(false);
-        //     });
+        let isMounted = true;
+        fetch('/api/admin/me')
+            .then((response) => response.json())
+            .then((data) => {
+                if (isMounted) setIsAdmin(data?.isAdmin === true);
+            })
+            .catch(() => {
+                if (isMounted) setIsAdmin(false);
+            });
 
-        // return () => {
-        //     isMounted = false;
-        // };
-        setIsAdmin(Boolean(userId));
-
+        return () => {
+            isMounted = false;
+        };
     }, [session?.user?.id]);
 
     const logout = async () => {

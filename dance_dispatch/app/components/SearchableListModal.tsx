@@ -43,7 +43,7 @@ export default function SearchableListModal({ title, count, emptyMessage, onClos
                 if (event.clientX < bounds.left || event.clientX > bounds.right ||
                     event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
             }}
-            className="m-auto w-[calc(100%-2rem)] max-w-[75vw] max-h-[75vh] overflow-y-auto rounded-lg bg-surface p-6 text-text shadow-xl backdrop:bg-black/50"
+            className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[85dvh] overflow-y-auto rounded-lg bg-surface p-6 text-text shadow-xl backdrop:bg-black/50"
         >
             <div className="sticky top-0 mb-4 flex items-center justify-between bg-surface pb-3">
                 <h3 id={titleId} className="text-xl font-semibold text-text">{title} ({count})</h3>

@@ -400,7 +400,7 @@ const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
                     onClick={() => setLightboxItem(null)}
                 >
                     <div
-                        className="relative flex h-[75vh] w-[95vw] max-w-[75vw] items-center justify-center"
+                        className="relative flex h-[calc(100dvh-7rem)] w-full items-center justify-center"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Close button */}

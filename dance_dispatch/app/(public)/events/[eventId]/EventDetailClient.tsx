@@ -481,7 +481,15 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                     aria-modal="true"
                     aria-label={`${event.title} image preview`}
                 >
-                    <div className="relative flex h-[75vh] w-[95vw] max-w-[75vw] items-center justify-center">
+                    <button
+                        type="button"
+                        onClick={() => setShowImageModal(false)}
+                        className="absolute right-4 top-3 z-10 rounded-full p-2 !text-white transition hover:bg-white/10"
+                        aria-label="Close image preview"
+                    >
+                        <X size={24} />
+                    </button>
+                    <div className="relative flex h-[calc(100dvh-7rem)] w-full items-center justify-center">
                         <div
                             className="relative h-full w-full overflow-hidden rounded-2xl"
                             onPointerDown={(event) => event.stopPropagation()}
@@ -502,7 +510,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
             {/* Main Content */}
             {isEditingEventDetails && (
                 <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-4 py-6">
-                    <div className="w-full max-w-[75vw] max-h-[75vh] overflow-y-auto rounded-2xl bg-surface p-6 shadow-2xl">
+                    <div className="flex w-full max-w-2xl max-h-[85dvh] flex-col rounded-2xl bg-surface p-6 shadow-2xl">
                         <div className="mb-4 flex items-center justify-between">
                             <h2 className="text-2xl font-bold text-text">Edit Event Details</h2>
                             <button
@@ -514,7 +522,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                                 <X size={20} />
                             </button>
                         </div>
-                        <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-2">
+                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-2">
                             <div>
                                 <label className="mb-1 block text-sm font-semibold text-text">Event name</label>
                                 <input
@@ -646,7 +654,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                         {/* Title & Actions */}
                         <div className="mb-6">
                             <h1 className="text-4xl font-bold mb-4 text-text">{event.title}</h1>
-                            <div className="flex gap-4">
+                            <div className="flex flex-wrap gap-4">
                                 <SaveEventButton
                                     eventId={event.id}
                                     initialSaved={isSavedEvent ?? undefined}
@@ -926,7 +934,7 @@ export function EventDetailClient({ event, eventReviews, relatedEvents, venueAdd
                                     onClick={() => setShowAttendanceConfirmModal(false)}
                                 >
                                     <div
-                                        className="w-full max-w-[75vw] max-h-[75vh] overflow-y-auto rounded-2xl border border-default bg-surface p-6 shadow-2xl"
+                                        className="w-full max-w-md max-h-[85dvh] overflow-y-auto rounded-2xl border border-default bg-surface p-6 shadow-2xl"
                                         onClick={(modalEvent) => modalEvent.stopPropagation()}
                                         role="dialog"
                                         aria-modal="true"

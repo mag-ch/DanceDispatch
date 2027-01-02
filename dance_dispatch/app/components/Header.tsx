@@ -2,10 +2,10 @@
 import { useAuth } from '@/app/providers/AuthContext';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getUsernameFromId } from '@/lib/utils_supabase';
 import { ThemeToggle } from './ThemeProvider';
-import { Bell, MapPin, Menu, MessageSquarePlus, Plus, Search, X } from 'lucide-react';
+import { Bell, MapPin, Menu, Plus, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { SubmitEventButton } from './SubmitEvent/SubmitEventButton';
 import Thumbnail from './Thumbnail';
@@ -42,7 +42,7 @@ function CityPicker() {
 
     return (
         <label className="inline-flex min-w-0 items-center gap-1 rounded-full border border-border px-2 py-2 text-sm text-muted transition hover:border-accent-2 hover:text-text sm:gap-2 sm:px-3">
-            <MapPin className="h-4 w-4 text-accent-2" />
+            <MapPin className="h-4 w-4 shrink-0 text-accent-2 max-[359px]:hidden" />
             <span className="sr-only">Choose your city</span>
             <select
                 aria-label="Choose your city"
@@ -51,9 +51,9 @@ function CityPicker() {
                     setCity(event.target.value);
                     window.localStorage.setItem('dance-dispatch-city', event.target.value);
                 }}
-                className="w-12 min-w-0 truncate cursor-pointer appearance-none bg-transparent font-medium text-text outline-none sm:w-auto sm:max-w-[8.5rem]"
+                className="min-w-0 cursor-pointer appearance-none truncate bg-transparent font-medium text-text outline-none"
             >
-                {CITY_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                {CITY_OPTIONS.map((option) => <option key={option} value={option}>{option.split(',')[0]}</option>)}
             </select>
         </label>
     );
@@ -92,13 +92,35 @@ export function Header() {
     const [feedbackError, setFeedbackError] = useState<string | null>(null);
     const [isHydrated, setIsHydrated] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+    const profileMenuRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         setIsHydrated(true);
     }, []);
  useEffect(() => {
         setIsMobileMenuOpen(false);
+        setIsProfileMenuOpen(false);
     }, [pathname]);
+
+    useEffect(() => {
+        if (!isProfileMenuOpen) return;
+
+        const onPointerDown = (event: PointerEvent) => {
+            if (!profileMenuRef.current?.contains(event.target as Node)) setIsProfileMenuOpen(false);
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setIsProfileMenuOpen(false);
+        };
+
+        window.addEventListener('pointerdown', onPointerDown);
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            window.removeEventListener('pointerdown', onPointerDown);
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [isProfileMenuOpen]);
+
     const resolveNotificationHref = useCallback((href: string) => {
         if (!href.startsWith('?')) {
             return href;
@@ -353,13 +375,13 @@ export function Header() {
                         </span>
                         <span className="hidden text-text md:inline">Dance<span className="bg-gradient-to-r from-fuchsia-400 via-purple-300 to-cyan-300 bg-clip-text text-transparent">Dispatch</span></span>
                     </Link>
-                    <nav className="hidden items-center gap-1 text-sm text-text/60 md:flex">
-                        <Link href="/" className="px-4 py-2 transition ">Home</Link>
-                        <Link href="/mission" className="px-4 py-2 transition ">Mission</Link>
-                        <Link href="/party-calendar" className="px-4 py-2 transition">Calendar</Link>
-                        <Link href="/party-map" className="px-4 py-2 transition">Map</Link>
-                        <Link href="/activity-feed" className="px-4 py-2 transition">Activity Feed</Link>
-                        <Link href="/leaderboard" className="px-4 py-2 transition">Leaderboard</Link>
+                    <nav className="hidden items-center gap-1 whitespace-nowrap text-sm text-text/60 xl:flex">
+                        <Link href="/" className="px-3 py-2 transition">Home</Link>
+                        <Link href="/mission" className="px-3 py-2 transition">Mission</Link>
+                        <Link href="/party-calendar" className="px-3 py-2 transition">Calendar</Link>
+                        <Link href="/party-map" className="px-3 py-2 transition">Map</Link>
+                        <Link href="/activity-feed" className="px-3 py-2 transition">Activity Feed</Link>
+                        <Link href="/leaderboard" className="px-3 py-2 transition">Leaderboard</Link>
                         {session && (
                             <SubmitEventButton
                                 label="Add event"
@@ -378,25 +400,42 @@ export function Header() {
                                     <Bell className="h-5 w-5" />
                                     {unreadCount > 0 && <span className="absolute right-0 top-0 h-2 w-2 rounded-full bg-fuchsia-400" />}
                                 </button>
-                                <button type="button" onClick={handleFeedbackClick} className="hidden rounded-full p-2 transition hover:bg-white/10 hover:text-white md:block" aria-label="Send feedback">
-                                    <MessageSquarePlus className="h-5 w-5" />
-                                </button>
                                 <span className="inline-flex rounded-full p-1.5 transition hover:bg-white/10 sm:p-2">
                                     <ThemeToggle />
                                 </span>
-                                <Link href='/profile' className="hidden items-center gap-2 rounded-full border border-white/10 pl-1 pr-3 transition hover:border-white/25 md:flex" aria-label="Open profile">
-                                    <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-fuchsia-400 to-cyan-300 text-sm font-bold text-[#191323]">
-                                        {profilePicture ? <Thumbnail src={profilePicture} alt="" width={32} height={32} sizes="32px" className="h-full w-full object-cover" /> : (username?.[0] ?? 'D').toUpperCase()}
-                                    </span>
-                                    <span className=" max-w-20 truncate text-sm font-semibold text-text">{username ?? 'Profile'}</span>
-                                </Link>
-                                <button
-                                    type="button"
-                                    onClick={handleLogout}
-                                    className="hidden rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10 md:block"
-                                >
-                                    Logout
-                                </button>
+                                <div ref={profileMenuRef} className="relative hidden xl:block">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsProfileMenuOpen((prev) => !prev)}
+                                        className="flex rounded-full border border-white/10 p-0.5 transition hover:border-white/25"
+                                        aria-label="Open account menu"
+                                        aria-expanded={isProfileMenuOpen}
+                                    >
+                                        <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-fuchsia-400 to-cyan-300 text-sm font-bold text-[#191323]">
+                                            {profilePicture ? <Thumbnail src={profilePicture} alt="" width={32} height={32} sizes="32px" className="h-full w-full object-cover" /> : (username?.[0] ?? 'D').toUpperCase()}
+                                        </span>
+                                    </button>
+                                    {isProfileMenuOpen && (
+                                        <div className="absolute right-0 top-full mt-2 flex w-60 flex-col rounded-xl border border-default bg-surface p-2 shadow-2xl">
+                                            <p className="break-words px-3 py-2 text-sm font-semibold text-text">{username ?? 'Profile'}</p>
+                                            <Link href="/profile" onClick={() => setIsProfileMenuOpen(false)} className="rounded-md px-3 py-2.5 text-sm font-medium hover-bg-accent-soft">My profile</Link>
+                                            <button
+                                                type="button"
+                                                onClick={() => { setIsProfileMenuOpen(false); handleFeedbackClick(); }}
+                                                className="rounded-md px-3 py-2.5 text-left text-sm font-medium hover-bg-accent-soft"
+                                            >
+                                                Feedback
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => { setIsProfileMenuOpen(false); void handleLogout(); }}
+                                                className="rounded-md px-3 py-2.5 text-left text-sm font-medium hover-bg-accent-soft"
+                                            >
+                                                Logout
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
                             </>
                         )}
                        
@@ -406,14 +445,14 @@ export function Header() {
                             <span className="inline-flex rounded-full p-1.5 transition hover:bg-white/10 sm:p-2">
                                 <ThemeToggle />
                             </span>
-                            <Link href="/auth/login" className="hidden rounded-full px-4 py-2 text-sm font-semibold transition hover:bg-white/10 md:block">Log in</Link>
-                            <Link href="/auth/signup" className="hidden rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10 md:block">Sign up</Link>
+                            <Link href="/auth/login" className="hidden rounded-full px-4 py-2 text-sm font-semibold transition hover:bg-white/10 xl:block">Log in</Link>
+                            <Link href="/auth/signup" className="hidden rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10 xl:block">Sign up</Link>
                             </>
                         )}
                         <button
                             type="button"
                             onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-                            className="rounded-full p-1.5 transition hover:bg-white/10 sm:p-2 md:hidden"
+                            className="rounded-full p-1.5 transition hover:bg-white/10 sm:p-2 xl:hidden"
                             aria-label="Open menu"
                             aria-expanded={isMobileMenuOpen}
                         >
@@ -423,8 +462,15 @@ export function Header() {
                 </div>
 
             {isMobileMenuOpen && (
-                <div className="border-t border-white/5 bg-[#0b0912] md:hidden">
+                <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-white/5 bg-[#0b0912] xl:hidden">
                     <nav className="flex flex-col px-4 py-3">
+                        <Link
+                            href="/"
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className="rounded-md px-3 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10"
+                        >
+                            Home
+                        </Link>
                         <Link
                             href="/search"
                             onClick={() => setIsMobileMenuOpen(false)}
@@ -454,6 +500,13 @@ export function Header() {
                             Activity Feed
                         </Link>
                         <Link
+                            href="/leaderboard"
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className="rounded-md px-3 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10"
+                        >
+                            Leaderboard
+                        </Link>
+                        <Link
                             href="/mission"
                             onClick={() => setIsMobileMenuOpen(false)}
                             className="rounded-md px-3 py-2.5 text-sm font-medium text-white/80 hover:bg-white/10"
@@ -463,7 +516,7 @@ export function Header() {
                         {session && (
                             <SubmitEventButton
                                 label="Add event"
-                                className="flex items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm font-medium text-white/80 hover:bg-white/10"
+                                className="flex items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm font-medium !text-white/80 hover:bg-white/10"
                             />
                         )}
                         {session ? (
@@ -471,7 +524,7 @@ export function Header() {
                                 <button
                                     type="button"
                                     onClick={() => { setIsMobileMenuOpen(false); handleFeedbackClick(); }}
-                                    className="flex items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm font-medium text-white/80 hover:bg-white/10"
+                                    className="flex items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm font-medium !text-white/80 hover:bg-white/10"
                                 >
                                     Feedback
                                 </button>
@@ -479,12 +532,12 @@ export function Header() {
                                     <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-fuchsia-400 to-cyan-300 text-sm font-bold text-[#191323]">
                                         {profilePicture ? <Thumbnail src={profilePicture} alt="" width={32} height={32} sizes="32px" className="h-full w-full object-cover" /> : (username?.[0] ?? 'D').toUpperCase()}
                                     </span>
-                                    <span className="max-w-20 truncate">{username ?? 'Profile'}</span>
+                                    <span className="min-w-0 truncate">{username ?? 'Profile'}</span>
                                 </Link>
                                 <button
                                     type="button"
                                     onClick={() => { setIsMobileMenuOpen(false); handleLogout(); }}
-                                    className="rounded-md px-3 py-2.5 text-sm font-medium text-red-300 hover:bg-white/10"
+                                    className="rounded-md px-3 py-2.5 text-left text-sm font-medium !text-red-300 hover:bg-white/10"
                                 >
                                     Logout
                                 </button>
@@ -518,7 +571,7 @@ export function Header() {
                     onClick={() => setIsNotificationModalOpen(false)}
                 >
                     <div
-                        className="w-full max-w-[75vw] max-h-[75vh] rounded-xl border border-default bg-surface p-4 shadow-2xl flex flex-col"
+                        className="w-full max-w-md max-h-[85dvh] rounded-xl border border-default bg-surface p-4 shadow-2xl flex flex-col"
                         onClick={(event) => event.stopPropagation()}
                         role="dialog"
                         aria-modal="true"
@@ -594,7 +647,7 @@ export function Header() {
                     onClick={() => setIsFeedbackModalOpen(false)}
                 >
                     <div
-                        className="w-full max-w-[75vw] max-h-[75vh] overflow-y-auto rounded-2xl border border-default bg-surface shadow-2xl"
+                        className="w-full max-w-3xl max-h-[85dvh] overflow-y-auto rounded-2xl border border-default bg-surface shadow-2xl"
                         onClick={(event) => event.stopPropagation()}
                         role="dialog"
                         aria-modal="true"

@@ -344,7 +344,7 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 py-6">
-            <div className="relative w-full max-w-[75vw] rounded-xl bg-bg shadow-xl dark:bg-surface max-h-[75vh] overflow-y-auto">
+            <div className="relative w-full max-w-2xl rounded-xl bg-bg shadow-xl dark:bg-surface max-h-[85dvh] overflow-y-auto">
                 {/* NEW: Back button */}
                 {onBack && (
                     <button
@@ -441,7 +441,7 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
                             />
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <div>
                                 <label className="block text-sm font-medium text-text mb-1">
                                     Start Date <span className="text-red-500">*</span>
@@ -469,7 +469,7 @@ export const SubmitEventModal: React.FC<SubmitEventModalProps> = ({
                                 />
                             </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <div>
                                 <label className="block text-sm font-medium text-text mb-1">
                                     End Date <span className="text-red-500">*</span>
